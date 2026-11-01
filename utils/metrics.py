@@ -1,7 +1,8 @@
-#utils/metrics.py
+## utils/metrics.py
 import time
 
-class PinelineMetrics:
+
+class PipelineMetrics:
     def __init__(self):
         self.start_time = time.time()
         self.total_rows = 0
@@ -10,7 +11,7 @@ class PinelineMetrics:
 
     def add_rows(self, n):
         self.total_rows += n
-    
+
     def add_failed_rows(self, n):
         self.failed_rows += n
 
@@ -24,7 +25,5 @@ class PinelineMetrics:
             f"processed_files": self.processed_files,
             f"processed_rows": self.total_rows,
             f"failed_rows": self.failed_rows,
-            f"duration_seconds": round(duration, 2)
+            f"duration_seconds": round(duration, 2),
         }
-    
-    
