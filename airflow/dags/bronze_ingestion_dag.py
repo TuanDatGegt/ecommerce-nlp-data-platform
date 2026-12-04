@@ -1,7 +1,7 @@
-# airflow/dags/bronze_ingestion_dag.py
+## airflow/dags/bronze_ingestion_dag.py
 from datetime import datetime, timedelta
 from airflow import DAG
-from airflow.providers.standard.operators.python import PythonOperator
+from airflow.providers.standard.operators.python import PythonOperatorSS
 from pipeline.bronze import run_pipeline as run_bronze_pipeline
 
 default_args = {
