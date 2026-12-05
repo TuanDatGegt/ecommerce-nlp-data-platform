@@ -13,6 +13,7 @@ from pipeline.bronze.processor import (
 from pipeline.silver.cleaner import clean_review_dataframe
 from pipeline.silver.validator import create_validation_views
 from pipeline.gold.features import process_nlp_features_by_category
+from pipeline.gold.product_dimension import build_dim_product_by_category
 from pipeline.gold.aggregations import process_dashboard_aggregations_by_category
 import duckdb
 
@@ -129,6 +130,22 @@ def test_e2e_pipeline_flow(mock_pipeline_storage: PipelineStorage):
         category_name="Electronics",
         output_parquet_path=str(gold_path),
         min_body_len=0,
+    )
+    dim_product_path = (
+        storage.get_full_path(
+            "gold/dim_product/category=Electronics/part_00000.parquet"
+        )
+    )
+    build_dim_product_by_category(
+        con,
+        str(silver_path),
+        "Electronics",
+        dim_product_path,
+    )
+    dim_product_path_sql = str(dim_product_path).replace("'", "''")
+    con.execute(
+        "CREATE TEMP VIEW tmp_dim_product AS "
+        f"SELECT * FROM read_parquet('{dim_product_path_sql}')"
     )
     process_dashboard_aggregations_by_category(con, "Electronics")
 

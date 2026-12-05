@@ -70,7 +70,12 @@ def test_ac_000_01_pipeline_outputs_use_configured_data_root(
         storage.get_full_path(
             "gold/nlp_features/category=Electronics/part_00000.parquet"
         ),
-        *storage.list_files("gold/dashboard/category=Electronics", "*.parquet"),
+        storage.get_full_path(
+            "gold/dim_product/category=Electronics/part_00000.parquet"
+        ),
+        *storage.list_files(
+            "gold/dashboard/parts/category=Electronics", "*.parquet"
+        ),
     ]
     written_paths = [bronze_path, silver_path, manifest_path, *gold_paths]
 

@@ -24,6 +24,7 @@ from pipeline.gold.config import (
     validate_environment,
 )
 from pipeline.gold.features import process_nlp_features_by_category
+from pipeline.gold.product_dimension import build_dim_product_for_category
 from pipeline.storage import PipelineStorage
 from utils.checkpoint import load_manifest, save_manifest
 from utils.logger import setup_logger
@@ -50,8 +51,11 @@ def _expected_outputs(storage: PipelineStorage, cat: str) -> list[Path]:
     nlp_file = storage.get_full_path(
         f"gold/nlp_features/category={cat}/part_00000.parquet"
     )
-    cat_parts_dir = storage.get_full_path(f"gold/dashboard/category={cat}")
-    return [nlp_file] + [
+    dim_product_file = storage.get_full_path(
+        f"gold/dim_product/category={cat}/part_00000.parquet"
+    )
+    cat_parts_dir = storage.get_full_path(f"gold/dashboard/parts/category={cat}")
+    return [nlp_file, dim_product_file] + [
         cat_parts_dir / f"{prefix}_{cat}.parquet" for prefix in PART_TABLES
     ]
 
@@ -71,7 +75,7 @@ def run_category_pipeline(
         logger.info(f"[{cat}] Đã đủ file Gold. Bỏ qua.")
         return {"status": "skipped", "category": cat}
 
-    nlp_file = outputs[0]
+    nlp_file, dim_product_file = outputs[:2]
     nlp_file.parent.mkdir(parents=True, exist_ok=True)
     parts_dir = storage.get_full_path("gold/dashboard/parts")
     parts_dir.mkdir(parents=True, exist_ok=True)
@@ -88,6 +92,17 @@ def run_category_pipeline(
     con.execute("SET enable_progress_bar=false;")
 
     try:
+        dim_product_rows = build_dim_product_for_category(
+            silver_pattern,
+            cat,
+            dim_product_file,
+        )
+        dim_path_sql = str(dim_product_file).replace("'", "''")
+        con.execute(
+            "CREATE OR REPLACE TEMP VIEW tmp_dim_product AS "
+            f"SELECT * FROM read_parquet('{dim_path_sql}')"
+        )
+
         # 1. NLP features -> file .tmp + view tmp_nlp_features
         rows = process_nlp_features_by_category(
             con,
@@ -113,7 +128,13 @@ def run_category_pipeline(
 
         elapsed = time.time() - start
         logger.info(f"[{cat}] Hoàn tất: {rows:,} dòng trong {elapsed:.2f}s")
-        return {"status": "success", "category": cat, "rows": rows, "time": elapsed}
+        return {
+            "status": "success",
+            "category": cat,
+            "rows": rows,
+            "products": dim_product_rows,
+            "time": elapsed,
+        }
 
     except Exception as e:
         logger.error(f"[{cat}] LỖI: {e}", exc_info=True)

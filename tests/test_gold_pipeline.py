@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pipeline.gold.features import process_nlp_features_by_category
 from pipeline.gold.aggregations import process_dashboard_aggregations_by_category
+from pipeline.gold.product_dimension import build_dim_product_by_category
 
 
 def _write_silver_fixture(tmp_path: Path, data: dict) -> Path:
@@ -79,6 +80,24 @@ def test_gold_dashboard_aggregations(tmp_path: Path):
                 "review_headline": ["H1", "H2", "H3"],
                 "review_body": ["Body 1", "Body 2", "Body 3"],
             },
+        )
+        dim_path = (
+            tmp_path
+            / "gold"
+            / "dim_product"
+            / "category=Electronics"
+            / "part_00000.parquet"
+        )
+        build_dim_product_by_category(
+            con,
+            silver_path.parent / "*.parquet",
+            "Electronics",
+            dim_path,
+        )
+        dim_path_sql = str(dim_path).replace("'", "''")
+        con.execute(
+            "CREATE TEMP VIEW tmp_dim_product AS "
+            f"SELECT * FROM read_parquet('{dim_path_sql}')"
         )
 
         process_nlp_features_by_category(

@@ -53,6 +53,9 @@ def process_dashboard_aggregations_by_category(
     top_n_products: int = 1000,
 ):
     """Tạo các bảng tạm thống kê cho 1 category từ view `tmp_nlp_features`."""
+    available_tables = {row[0] for row in con.execute("SHOW TABLES").fetchall()}
+    if "tmp_dim_product" not in available_tables:
+        raise ValueError("tmp_dim_product must be loaded before dashboard aggregations")
 
     # 1-2. Thống kê theo tháng và theo năm (tính trực tiếp, không suy từ bảng tháng)
     con.execute(f"""
@@ -66,7 +69,7 @@ def process_dashboard_aggregations_by_category(
         FROM tmp_nlp_features GROUP BY category, year;
     """)
 
-    # 3. Top N sản phẩm: xếp hạng bằng cột hẹp, chỉ lấy tên cho N sản phẩm đó
+    # 3. Top N sản phẩm: product names come from the deterministic dimension.
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE tmp_product_stats AS
         WITH top AS (
@@ -80,17 +83,14 @@ def process_dashboard_aggregations_by_category(
             GROUP BY category, product_id
             ORDER BY review_count DESC, product_id
             LIMIT {int(top_n_products)}
-        ),
-        titles AS (
-            SELECT product_id, ANY_VALUE(product_title) AS product_title
-            FROM tmp_nlp_features
-            WHERE product_id IN (SELECT product_id FROM top)
-            GROUP BY product_id
         )
-        SELECT t.category, t.product_id, ti.product_title, t.review_count,
-               t.avg_rating, t.verified_pct, t.first_review_date, t.last_review_date
-        FROM top t LEFT JOIN titles ti USING (product_id)
-        ORDER BY t.review_count DESC;
+        SELECT t.category, t.product_id, d.product_title, d.short_name,
+               d.name_rule, t.review_count, t.avg_rating, t.verified_pct,
+               t.first_review_date, t.last_review_date
+        FROM top t
+        LEFT JOIN tmp_dim_product d
+          ON t.category = d.category AND t.product_id = d.product_id
+        ORDER BY t.review_count DESC, t.product_id;
     """)
 
     # 4. Histogram số review / khách hàng (theo customer_id, không phải review_id)
