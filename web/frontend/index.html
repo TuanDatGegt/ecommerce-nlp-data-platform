@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>E-commerce review dashboard</title>
+    <link rel="stylesheet" href="/static/dashboard.css">
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">GOLD DATA LAKE</p>
+          <h1>Review dashboard</h1>
+          <p class="subtitle">Tổng hợp đánh giá sản phẩm theo danh mục</p>
+        </div>
+        <div id="status" class="status" role="status" aria-live="polite">Đang tải dữ liệu…</div>
+      </header>
+
+      <section class="filters" aria-label="Bộ lọc">
+        <label>Danh mục
+          <select id="category" aria-label="Chọn danh mục"></select>
+        </label>
+        <label>Từ tháng
+          <input id="start-month" type="month">
+        </label>
+        <label>Đến tháng
+          <input id="end-month" type="month">
+        </label>
+        <label>Ngưỡng review / sản phẩm
+          <input id="min-reviews" type="number" min="1" value="10">
+        </label>
+        <button id="apply-filters" type="button">Áp dụng</button>
+      </section>
+
+      <section id="error" class="error" role="alert" hidden></section>
+
+      <section class="kpis" aria-label="Chỉ số chính">
+        <article class="card kpi"><span>Tổng review</span><strong id="kpi-reviews">—</strong></article>
+        <article class="card kpi"><span>Điểm trung bình</span><strong id="kpi-rating">—</strong></article>
+        <article class="card kpi"><span>Verified purchase</span><strong id="kpi-verified">—</strong></article>
+        <article class="card kpi"><span>Helpful votes trung bình</span><strong id="kpi-helpful">—</strong></article>
+      </section>
+
+      <section class="charts">
+        <article class="card">
+          <h2>Phân bố rating</h2>
+          <div id="rating-chart" class="chart" aria-label="Biểu đồ phân bố rating"></div>
+        </article>
+        <article class="card">
+          <h2>Xu hướng review theo tháng</h2>
+          <div id="trend-chart" class="chart" aria-label="Biểu đồ xu hướng theo tháng"></div>
+        </article>
+      </section>
+
+      <section class="card">
+        <div class="section-heading">
+          <div>
+            <h2>Top sản phẩm</h2>
+            <p class="muted">Dùng thống kê Gold toàn kỳ; ngưỡng tối thiểu giúp giảm nhiễu.</p>
+          </div>
+          <span id="product-count" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><button class="sort" data-sort="short_name">Sản phẩm</button></th>
+                <th><button class="sort" data-sort="review_count">Số review</button></th>
+                <th><button class="sort" data-sort="avg_rating">Rating</button></th>
+                <th>Verified</th>
+                <th>Ngày review đầu</th>
+                <th>Ngày review cuối</th>
+              </tr>
+            </thead>
+            <tbody id="products-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-heading">
+          <div>
+            <h2>Reviews của sản phẩm</h2>
+            <p id="review-product" class="muted">Chọn một sản phẩm ở bảng trên.</p>
+          </div>
+          <div class="pagination">
+            <button id="previous-page" type="button" disabled>Trước</button>
+            <span id="page-label">Trang —</span>
+            <button id="next-page" type="button" disabled>Tiếp</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ngày</th><th>Rating</th><th>Headline</th><th>Review</th><th>Helpful</th><th>Verified</th></tr>
+            </thead>
+            <tbody id="reviews-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer id="footer" class="footer">Nguồn: Gold Parquet</footer>
+    </main>
+    <script src="/static/dashboard.js" defer></script>
+  </body>
+</html>

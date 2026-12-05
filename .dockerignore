@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+!.env.example
+.conda/
+.venv/
+__pycache__/
+.pytest_cache/
+data/
+logs/
+tests/
+*.csv
+*.ipynb
+*.parquet
+*.tsv

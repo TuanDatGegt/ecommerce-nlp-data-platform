@@ -1,46 +1,32 @@
-## docker-compose.web.yml
-version: '3.8'
-
 services:
-  # --- 1. FastAPI Web Backend ---
-  backend:
+  web:
     build:
-      context: ./web/backend
-      dockerfile: Dockerfile
-    container_name: ecommerce_web_backend
-    restart: always
+      context: .
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "${WEB_PORT:-8000}:8000"
     environment:
-      - POSTGRES_HOST=postgres
-      - POSTGRES_PORT=5432
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB}
-      - CHROMADB_HOST=chromadb
-      - CHROMADB_PORT=8000
-    depends_on:
-      - postgres
-      - chromadb
-    networks:
-      - ecommerce-network
-
-  # --- 2. Web Frontend ---
-  frontend:
-    build:
-      context: ./web/frontend
-      dockerfile: Dockerfile
-    container_name: ecommerce_web_frontend
-    restart: always
-    ports:
-      - "3000:3000"
-    environment:
-      - REACT_APP_BACKEND_URL=http://localhost:8000
-    depends_on:
-      - backend
-    networks:
-      - ecommerce-network
-
-networks:
-  ecommerce-network:
-    external: true
+      DATA_LAKE_PATH: /data
+      WEB_DUCKDB_MEMORY_LIMIT: "${WEB_DUCKDB_MEMORY_LIMIT:-512MiB}"
+      WEB_DUCKDB_THREADS: "${WEB_DUCKDB_THREADS:-1}"
+      WEB_DUCKDB_TEMP_DIR: /tmp/duckdb
+      WEB_QUERY_TIMEOUT_SECONDS: "${WEB_QUERY_TIMEOUT_SECONDS:-8}"
+      WEB_CACHE_TTL_SECONDS: "${WEB_CACHE_TTL_SECONDS:-60}"
+      WEB_TOP_PRODUCTS_MIN_REVIEWS: "${WEB_TOP_PRODUCTS_MIN_REVIEWS:-10}"
+      WEB_REVIEWS_PAGE_SIZE: "${WEB_REVIEWS_PAGE_SIZE:-20}"
+      WEB_REVIEWS_MAX_PAGE_SIZE: "${WEB_REVIEWS_MAX_PAGE_SIZE:-100}"
+    volumes:
+      - "${DATA_LAKE_PATH:-./data}:/data:ro"
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
