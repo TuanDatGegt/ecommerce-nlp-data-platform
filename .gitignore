@@ -21,6 +21,9 @@ config.sh
 
 vector_store/chroma_db/
 
-roadmap_v7.html
-roadmap_v7.md
+#roadmap_v8.html
+#roadmap_v8.md
 script.md
+.vscode
+.pytest_cache
+docs/
