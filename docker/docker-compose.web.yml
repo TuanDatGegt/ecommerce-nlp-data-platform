@@ -1,0 +1,46 @@
+## docker-compose.web.yml
+version: '3.8'
+
+services:
+  # --- 1. FastAPI Web Backend ---
+  backend:
+    build:
+      context: ./web/backend
+      dockerfile: Dockerfile
+    container_name: ecommerce_web_backend
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - CHROMADB_HOST=chromadb
+      - CHROMADB_PORT=8000
+    depends_on:
+      - postgres
+      - chromadb
+    networks:
+      - ecommerce-network
+
+  # --- 2. Web Frontend ---
+  frontend:
+    build:
+      context: ./web/frontend
+      dockerfile: Dockerfile
+    container_name: ecommerce_web_frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_BACKEND_URL=http://localhost:8000
+    depends_on:
+      - backend
+    networks:
+      - ecommerce-network
+
+networks:
+  ecommerce-network:
+    external: true
