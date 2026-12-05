@@ -1,4 +1,4 @@
-# script/run_bronze_ingestion.py
+## scripts/run_bronze_ingestion.py
 
 from pipeline.bronze.orchestration.bronze_pipeline import run_pipeline
 
@@ -34,9 +34,9 @@ from utils.logger import setup_logger
 
 from utils.checkpoint import is_processed, mark_processed
 
-from utils.metrics import PinelineMetrics
+from utils.metrics import PipelineMetrics
 
-metrics = PinelineMetrics()
+metrics = PipelineMetrics()
 
 
 logger = setup_logger("bronze_ingestion", "logs/bronze_ingestion.log")

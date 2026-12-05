@@ -15,6 +15,10 @@ VALID_CONDITION = """(
     ) IS TRUE"""
 
 
+def _quote_identifier(identifier: str) -> str:
+    return '"' + identifier.replace('"', '""') + '"'
+
+
 def create_validation_views(con: duckdb.DuckDBPyConnection, input_table_or_view: str):
     """
     Tạo 2 view trên `input_table_or_view`:
@@ -25,17 +29,38 @@ def create_validation_views(con: duckdb.DuckDBPyConnection, input_table_or_view:
     không phải toàn bộ Bronze, vì ROW_NUMBER() OVER (PARTITION BY review_id) là
     toán tử chặn (blocking) - nó phải xử lý hết input rồi mới trả dòng đầu tiên.
     """
+    columns = [
+        row[0] for row in con.execute(f"DESCRIBE {input_table_or_view}").fetchall()
+    ]
+    if "ingest_time" not in columns:
+        raise ValueError("Silver deduplication requires the ingest_time column")
+
+    priority_columns = ["batch_id", "source_file", "review_date"]
+    tie_break_columns = [
+        column for column in priority_columns if column in columns
+    ] + sorted(
+        column
+        for column in columns
+        if column not in {"review_id", "ingest_time", *priority_columns}
+    )
+    order_by = ["TRY_CAST(ingest_time AS TIMESTAMP) DESC NULLS LAST"]
+    order_by.extend(
+        f"{_quote_identifier(column)} DESC NULLS LAST"
+        for column in tie_break_columns
+    )
+    dedup_order = ", ".join(order_by)
+
     con.execute(f"""
         CREATE OR REPLACE VIEW v_silver_invalid AS
         SELECT *,
             CASE
-                WHEN review_id IS NULL OR review_id = '' THEN 'MISSING_REVIEW_ID'
-                WHEN product_id IS NULL OR product_id = '' THEN 'MISSING_PRODUCT_ID'
-                WHEN review_body IS NULL OR TRIM(review_body) = '' THEN 'MISSING_REVIEW_BODY'
-                WHEN star_rating IS NULL OR star_rating < 1 OR star_rating > 5 THEN 'INVALID_STAR_RATING'
+                WHEN review_id IS NULL OR review_id = '' THEN 'NULL_REVIEW_ID'
+                WHEN product_id IS NULL OR product_id = '' THEN 'NULL_PRODUCT_ID'
+                WHEN review_body IS NULL OR TRIM(review_body) = '' THEN 'NULL_REVIEW_BODY'
+                WHEN star_rating IS NULL OR star_rating < 1 OR star_rating > 5 THEN 'RATING_OUT_OF_RANGE'
                 WHEN helpful_votes IS NULL OR total_votes IS NULL
-                     OR helpful_votes > total_votes THEN 'INVALID_HELPFUL_VOTES'
-                ELSE 'UNKNOWN_ERROR'
+                     OR helpful_votes > total_votes THEN 'VOTES_INCONSISTENT'
+                ELSE NULL
             END AS dlq_rejection_reason
         FROM {input_table_or_view}
         WHERE NOT {VALID_CONDITION};
@@ -52,8 +77,7 @@ def create_validation_views(con: duckdb.DuckDBPyConnection, input_table_or_view:
             SELECT *,
                 ROW_NUMBER() OVER (
                     PARTITION BY review_id
-                    ORDER BY COALESCE(review_date, '1970-01-01') DESC,
-                             COALESCE(ingest_time, '') DESC
+                    ORDER BY {dedup_order}
                 ) AS row_num
             FROM filtered_data
         )
