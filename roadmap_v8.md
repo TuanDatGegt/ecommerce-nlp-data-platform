@@ -1,6 +1,6 @@
 # Review Analytics Platform — Roadmap V8 (Spec-Driven Development)
 
-> **Phiên bản:** V8.1 · 2026-12-04 · thay thế V8 (2026-12-03)
+> **Phiên bản:** V8.3 · 2026-12-05 · cập nhật từ V8.2
 > **Phần cứng:** Acer Nitro 5 — Intel 11th-gen (4 core/8 thread), RAM 16GB, RTX 3050 4GB VRAM, Ubuntu 24.04, NVMe SSD.
 > **Dữ liệu:** Amazon Reviews, 37 category (~50GB TSV, tải qua Kaggle API). Bronze hiện ~110M review — số liệu cần đo lại ở T-003.
 > **V8 khác V7 ở đâu:** V7 là "kiến trúc + checklist". V8 biến nó thành *spec có tiêu chí chấp nhận đo được*, *nhật ký quyết định còn mở*, và *task truy vết ngược về tiêu chí*. Tiến độ tính bằng **số tiêu chí chấp nhận (AC) đạt**, không còn là % ước lượng cảm tính.
@@ -31,7 +31,7 @@ Tài liệu này là **bản tổng hợp (index)**; ở T-000 mỗi SPEC đư�
 5. Tiến độ = AC đạt / AC tổng (bảng ở §8).
 
 **Ký hiệu trạng thái:** ✅ đã có test thật và pass · 🟡 có code nhưng chưa được AC xác nhận · 🔴 chưa có · ⚠️ code và spec đang lệch nhau · ❓ chưa đủ thông tin, cần audit.
-Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytest --collect-only -q` thu thập **25 tests**. Có **3/45 AC được xác minh**: AC-000-01, AC-001-02, AC-003-05. Các phép thử Bronze→Gold chỉ dùng fixture nhỏ; chưa audit Silver/Gold bằng dữ liệu thật, chưa đo RAM/spill/throughput.
+Audit cập nhật 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **61 passed**; `pytest --collect-only -q` thu thập **61 tests**. Có **8/45 AC được xác minh**: AC-000-01, AC-001-02, AC-002-01…05, AC-003-05. Test dashboard/gold mới pass nhưng chưa được ánh xạ thành AC SPEC-006/009. Bronze có 37/37 file, 109,822,696 dòng, 0 lỗi. Silver có 37 partition; Gold đã được force-run 37/37 category từ Silver hiện có, không chạy lại Silver. T-105 xác nhận Wireless là category lớn nhất (9,001,289 rows) và đo trong scratch: N=16 RSS tối đa 4,950.8 MiB, spill tối đa 1.81 GiB; row count + content SHA-256 khớp qua rerun.
 
 ---
 
@@ -57,31 +57,96 @@ Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytes
 | Hạng mục | Spec | Ước lượng (cảm tính) | Bằng chứng ghi nhận | Còn thiếu để "Done" theo AC | Số AC |
 |---|---|---|---|---|---|
 | Nền tảng dùng chung (storage, DLQ, checkpoint, config) | SPEC-000 | chưa ước lượng | Storage lấy gốc từ settings; DLQ JSONL; checkpoint atomic; AC-000-01 pass trên fixture | DLQ reason enum, ghi metrics theo unit, xác minh crash/resume; storage chưa là cửa I/O duy nhất | 4 |
-| Bronze ingestion | SPEC-001 | ~70% | TSV theo chunk; partition `category=`; AC-001-02 idempotency pass trên fixture | Bảo toàn dòng/DLQ cho malformed TSV; schema đóng băng; đo RAM; tên file cần gắn source_file | 6 |
-| Silver cleaning/validation | SPEC-002 | ~70% | DuckDB fixture xác minh reason code, dedup và làm sạch; chưa AC nào được xác nhận | DLQ đầy đủ thay vì sample; metrics bảo toàn dòng; ngân sách spill; chốt ADR-008/009 | 6 |
-| Gold / features / aggregations | SPEC-003 | ~60% | Tests đồng bộ API hiện tại; AC-003-05 pass; chỉ chạy fixture | Chốt metric + `as_of_date`; rebuild và kiểm tra trên 37 category (chưa thực hiện) | 6 |
+| Bronze ingestion | SPEC-001 | ~70% | User-run Bronze: 37/37 file, 753 part, 109,822,696 dòng, 0 lỗi; partition `category=` | Bảo toàn dòng/DLQ cho malformed TSV; schema đóng băng; đo RAM; tên file cần gắn source_file | 6 |
+| Silver cleaning/validation | SPEC-002 | ~70% | T-102–T-105 đã kiểm thử; Silver production hiện có 37 category; Wireless scratch đạt RSS/spill/checksum | Xác nhận Silver production được tạo từ Bronze hiện tại; kiểm soát language-filter và metrics full run | 6 |
+| Gold / features / aggregations | SPEC-003 | ~60% | Gold force-run 37/37 category; 296 file theo category, 6 bảng dashboard toàn cục; dimension có 15,300,068 sản phẩm và 109,822,696 review | Chốt metric/`as_of_date`; ánh xạ golden tests/AC và đo peak RSS liên tục | 6 |
 | Airflow & triển khai local | SPEC-004 | ~45% | Có DAG và Docker Compose; một số cấu hình lệch roadmap | Diff compose/.env với spec; bỏ MinIO; pin version; chốt ADR-007; phụ thuộc DAG + pool | 5 |
 | PostgreSQL warehouse | SPEC-005 | ~10% | Chưa có schema trong `warehouse/sql/` | **Chờ ADR-003** — có thể không cần | 3 (có điều kiện) |
-| Dashboard phân tích | SPEC-006 | ~10% | Có khai báo Superset, chưa lưu dashboard/dataset | Datasets SQL + dashboard export; chốt ADR-004 | 4 |
+| Dashboard phân tích | SPEC-006 | ~10% | Dashboard web read-only FastAPI + HTML/JS dùng Gold Parquet đã có; Superset chưa có dataset/export | SPEC-006 là Superset: datasets SQL, dashboard export/import và các AC vẫn chưa làm | 4 |
 | Embedding / vector store | SPEC-007 | ~5% | Chỉ có ChromaDB trong Compose | Chốt phạm vi embedding (ADR-006); embedder resumable | 5 |
 | RAG / recommendation | SPEC-008 | ~5% | Chưa triển khai đáng kể | Chốt LLM (ADR-005); retrieval + trích dẫn + bộ eval | 4 |
-| Web cho người dùng | SPEC-009 | ~0–5% | Backend là TODO; chưa có frontend và Dockerfile | **Hoãn** tới khi SPEC-007/008 đạt AC | 2 |
+| Web cho người dùng | SPEC-009 | — | Dashboard analytics read-only đã có; chatbot/recommendation vẫn chưa triển khai | Dashboard MVP chưa đáp ứng contract đầy đủ/AC SPEC-009; chat/RAG vẫn hoãn | 2 |
 
 ### Audit phiên bản mới nhất — 2026-12-05
 
 | Hạng mục đo | Kết quả |
 |---|---|
-| Thu thập test | `pytest --collect-only -q`: 25 test, gồm tests AC SPEC-000–003 |
-| Test chạy | `PYTHONPATH=$PWD pytest -q`: 25 passed |
-| AC đã xác minh | 3/45: AC-000-01, AC-001-02, AC-003-05; các test dữ liệu chỉ dùng fixture |
-| Gold/E2E | Chạy được với API hiện tại trong `pipeline/gold/features.py`; không chạy trên dữ liệu thật |
+| Thu thập test | `pytest --collect-only -q`: 61 test |
+| Test chạy | `PYTHONPATH=$PWD pytest -q`: 61 passed (12 warnings) |
+| AC đã xác minh | 8/45: AC-000-01, AC-001-02, AC-002-01…05, AC-003-05; AC-002-04/05 có thêm phép đo scratch Wireless |
+| Gold/E2E | Gold force-run từ Silver hiện có: 37/37 category thành công; không chạy lại/ghi Silver trong lần Gold refresh |
 | Docker Compose | Cấu hình hợp lệ với env giả để xác minh cú pháp; cần cung cấp `AIRFLOW__CORE__FERNET_KEY` local trước khi chạy |
 | Phân vùng | Bronze và Silver dùng `category=`; test kiểm tra đúng partition |
-| Nền tảng | DLQ theo JSONL, checkpoint ghi temp rồi replace atomic, metrics có `rows_in/out/dlq/dropped` |
+| T-102 / Silver | Đủ 5 reason code; DLQ ghi đủ 1.001/1.001 lỗi; fixture sạch tạo 0 DLQ; metrics kiểm tra `8 = 2 + 5 + 1 + 0` và fail khi mất cân bằng |
+| T-103 / Dedup | Mới nhất theo `ingest_time`; cùng timestamp dùng tie-break `batch_id` rồi trường ổn định; đảo thứ tự input và chạy lại giữ nguyên kết quả |
+| T-104 / Language detector | Mẫu cố định 100K review_body không null từ `Wireless/part_00000.parquet`; thời gian inference (không gồm đọc mẫu/khởi tạo model): fastText 8.52 s, 11,742 dòng/s, peak RSS tiến trình 1,054.7 MiB; langdetect 148.67 s, 673 dòng/s, peak RSS 991.0 MiB. Bộ kiểm tra độc lập 50 câu (10 ngôn ngữ) đạt 49/50 cho mỗi detector. Ngoại suy 110M: 2.60 giờ CPU vs 45.43 giờ; chưa tính I/O, chạy song song hay phân bố ngôn ngữ thực. ADR-009 chọn fastText; đây chưa phải AC pass. |
+| T-105 / RAM-spill, idempotency | Wireless (largest of 37 categories): 61 Bronze parts, 9,001,289 rows, scratch không ghi đè production; `memory_limit=4.5GiB`, `threads=1`, spill cap 50GiB. Unbucketed: peak RSS 8,996.3 MiB, spill 1,508,311,040 B, 221.93 s. N=16: peak RSS 4,950.8 MiB, spill 1,938,522,112 B, 268.99 s. Rerun N=16: peak RSS 4,949.3 MiB, spill 1,946,910,720 B, 271.78 s. N=16 RSS theo phase (MiB): Bronze bucketize 4,950.8; validate ≤586.9; dedup ≤1,160.2; Parquet write ≤1,575.2; language filter chưa áp dụng (0 rows). Cả ba lượt: 9,001,289 in/out, 0 DLQ, 0 dedup; canonical content SHA-256 cùng là `8b9adfca0ced9d4dfdc680fb7db3d15d38af2ec4c6288d924e81f170ef830e7f`. N=16 đạt RSS/spill budget; AC-002-04/05 verified. Pipeline elapsed không gồm tính hash hậu kiểm (107–122 s); không chạy Silver/Gold production. |
+| Nền tảng | DLQ theo JSONL, checkpoint ghi temp rồi replace atomic; metrics có `rows_in/out/dlq/deduped/filtered_lang` |
 | Bảo mật | `.env` đã bị ignore và không có trong Git history; `.env.example` chỉ có tên biến; rotate credential vẫn cần làm thủ công |
-| Embedding/RAG/Web | Chưa có implementation sử dụng; thư mục embedding chỉ có `__init__.py`; backend FastAPI là TODO |
+| Embedding/RAG/chat | Chưa triển khai; không nằm trong scope dashboard phiên này |
 
-**Đường găng.** SPEC-000 → 001 → 002 → 003 là nền cho mọi thứ còn lại. Sau khi Gold ổn định, Dashboard (SPEC-006) và Embedding (SPEC-007, chỉ cần Silver) có thể chạy **song song**; RAG (SPEC-008) đi sau Embedding; Web đi cuối.
+#### Dashboard read-only — 2026-12-05
+
+Dashboard API/UI ban đầu chỉ đọc snapshot Gold đang có; sau đó Gold được force-run từ Silver hiện có (không chạy lại/ghi Silver). Gold NLP Wireless hiện có **8,620,229 rows** so với Bronze/Silver **9,001,289**; điều kiện “Gold bằng Bronze nếu không lọc/dedup” không áp dụng vì feature pipeline hiện lọc `MIN_BODY_LEN=10`. Bronze Wireless được kiểm độc lập: rating ngoài khoảng 0, `helpful_votes > total_votes` 0, ID null/blank 0, duplicate `review_id` 0; không cần đổi validator dựa trên số liệu này.
+
+| Phần | Bằng chứng |
+|---|---|
+| API/UI | `/health`, `/categories`, category summary, rating distribution, monthly trend, top products, paginated reviews; static HTML/CSS/JS, category/tháng filter, loading/error/empty states, mobile layout và sortable product table |
+| Tính metric | Dùng category-month Gold để tính review count, rating distribution, avg rating và trend; `verified_pct` all-time lấy từ `rating_verified` (với bộ lọc tháng, weighted từ `verified_pct` tháng đã làm tròn); top products lấy bảng Gold hiện có (top 1,000/category), ngưỡng mặc định 10; top products được ghi rõ là toàn kỳ vì Gold không có breakdown thời gian theo product |
+| Kiểm tra tay | `Personal_Care_Appliances`: 84,511 reviews; ratings [10,954, 5,310, 6,943, 13,476, 47,828] (tổng khớp); avg rating 3.97; verified 73.35%; top product có 3,795 reviews, avg rating 4.4. API khớp truy vấn Gold độc lập |
+| Smoke test | 2 test web bao phủ KPI/ratings/trend/top product, phân trang, lọc tháng, lỗi 4xx; toàn bộ suite hiện 61/61 passed và 61 test collected. AC vẫn 8/45 vì chưa gán/đối chiếu smoke tests web với AC SPEC-006/009 |
+| Wireless latency | Cold / cached p50 (ms): health 42.5/24.4; categories 129.2/0.9; summary 53.2/4.5; ratings 28.9/4.8; trend 30.6/4.9; top products 33.1/4.7; reviews 1,901.3/4.6 |
+| RAM | Peak RSS native web process 407.8 MiB (<2 GiB), DuckDB `memory_limit=512MiB`, `threads=1`; query được tuần tự hóa để giữ một connection DuckDB hoạt động; cached endpoint p50 đều <3s |
+| Triển khai | `docker/docker-compose.web.yml` chỉ còn 1 service, mount `/data` `:ro`, root filesystem read-only, không PostgreSQL/Chroma. Image build thành công; container healthy, đọc 37 category và API trả Wireless 8,620,229 rows. `docker stats` sau smoke: 50.98 MiB |
+| Snapshot | Footer API lấy timestamp file Gold mới nhất; lần đo này là `2026-12-05T13:51:21+07:00` |
+
+#### Gold product short names — implementation and scratch evidence
+
+Silver không có `ingest_time`; theo lựa chọn đã xác nhận, `dim_product` chọn
+`product_title` từ `review_date` mới nhất, rồi tie-break tất định bằng
+`product_title DESC` và `review_id DESC`. Dimension có một dòng mỗi
+`(category, product_id)` với `product_title` gốc, `short_name`, `name_rule` và
+`review_count`. Chuẩn hóa chỉ chạy một lần trên sản phẩm distinct; tên gọn
+được dùng trong top-products, còn title gốc vẫn có cho chi tiết/tooltip.
+
+`GET /word-cloud` gộp theo `(category, short_name)` và cộng
+`dim_product.review_count`; các biến thể tên (ví dụ cùng model khác độ dài
+cable) vì vậy có thể gộp vào một mục. `product_name.py` dùng bộ noise/kind
+terms cấu hình tại module, không gọi mạng/LLM.
+
+Kiểm chứng scratch Wireless, không ghi vào Gold production: 906,527 sản phẩm
+distinct; hai lần build lần lượt 20.4 s và 19.9 s, canonical content
+SHA-256 giống nhau (`5991b5a9a6e6322131ceae5cc537736ca7a495eff4710d0cb0e1c6c268c737b3`);
+peak RSS 1,325.8 MiB. Bảng top 200 lấy từ Gold Wireless hiện có khớp Silver
+dimension đủ 200/200 sản phẩm. Phân bố rule: `cut` 130 (65.0%),
+`brand_kind` 59 (29.5%), `truncate` 11 (5.5%), `fallback` 0. Sau hai vòng
+chỉnh theo mẫu (giữ prefix model gọn cho Anker, thêm `memory card`, xử lý title
+bắt đầu bằng loại sản phẩm), không còn short name dưới 8 ký tự hoặc short name
+còn dấu phẩy. Có 48 product ID thuộc 21 nhóm tên trùng; chấp nhận được và
+được cộng trọng số trong word cloud. CSV top-200 được giữ trong session files
+để duyệt.
+
+Sau khi người dùng xác nhận chạy mới Gold, full Gold pipeline chạy `--force`
+từ Silver hiện có, không chạy lại/ghi Silver: **37/37 category thành công**,
+không có category lỗi. Thời gian wall từ log là 2,973.6 s (~49 phút 34 giây),
+cấu hình Gold `memory_limit=4.5GB`, `threads=1`, spill cap 50GB; riêng bước
+dimension dùng connection `1GiB`, `1 thread`. RSS được quan sát qua các lần
+kiểm tra tiến trình tối đa khoảng 2.6 GiB (không phải phép đo peak liên tục).
+Đã xác nhận đủ 296 file theo category (NLP, dim_product và 6 bảng dashboard)
+và 6 bảng Dashboard toàn cục.
+
+Post-run kiểm tra toàn bộ dimension: 15,300,068 sản phẩm, tổng
+`review_count` 109,822,696 (khớp tổng Silver), 0 tên rỗng, max length 50.
+37,000 hàng top-products đều có short_name. Gold NLP có 106,311,784 hàng theo
+cấu hình lọc hiện tại; Wireless có 8,620,229 hàng NLP, 906,527 sản phẩm
+distinct trong dim_product và 9,001,289 reviews được đếm trong dimension.
+API trên Gold mới trả 200 cho health/categories/summary/top-products/word-cloud;
+top 20 Wireless đều có short_name. Top-200 ID sau refresh khớp hoàn toàn bảng
+CSV đã tạo trước đó. `PYTHONPATH="$PWD" pytest -q` sau thay đổi pipeline đạt
+**61 passed** (12 warnings). Các test mới trong `tests/gold/` chưa làm tăng AC
+đã xác minh vì chưa được ánh xạ thành AC riêng; tổng AC vẫn **8/45**.
+
+**Đường găng.** SPEC-000 → 001 → 002 → 003 là nền cho mọi thứ còn lại. Dashboard analytics read-only đã được triển khai trên Gold hiện có; Superset export và chatbot/RAG web vẫn hoãn. Embedding (SPEC-007, chỉ cần Silver) và các phần còn lại tiếp tục theo dependency riêng; RAG (SPEC-008) đi sau Embedding.
 
 ---
 
@@ -102,6 +167,7 @@ Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytes
 | D-9 | Airflow limit 2GB, job Bronze/Silver cần 4–6GB RAM | Lỗ hổng thiết kế từ V7: nếu job chạy *trong* container Airflow sẽ OOM | ADR-007 | T-202 |
 | D-10 | Constitution C-7: không commit bí mật; `.env` là cấu hình local | `.env` hiện chứa Kaggle token, password SQL/Postgres/Superset và DB credentials | Rotate/thu hồi secret, loại khỏi Git, giữ `.env.example` không bí mật | T-004, T-110 |
 | D-11 | Constitution C-2: `MAX_WORKERS=3` | `.env` đặt `MAX_WORKERS=4`; Bronze giới hạn thực tế còn `min(..., 3)` | Đưa env về 3 hoặc chốt cấu hình, ghi task | T-004 |
+| D-12 | NFR-002-01 của V7: DuckDB `memory_limit=6GB`, `threads=3` | Wireless unbucketed với 4.5GiB/1 đạt 8,996.3 MiB process RSS; N=16 giảm xuống tối đa 4,950.8 MiB | Chốt cấu hình Silver 4.5GiB/1 thread, bucket N=16 cho category lớn | T-105 |
 
 ---
 
@@ -117,7 +183,7 @@ Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytes
 | ADR-006 | Phạm vi embedding | 🔓 Open | Toàn bộ ~110M (≈170GB fp32 / 85GB fp16 — loại) · tập con phân tầng theo category · top review theo `helpful_votes` | Tập con phân tầng, cỡ ~10k/category ≈ 370k vector (vừa Chroma 1GB; cần benchmark) | SPEC-007 | M4 |
 | ADR-007 | Batch job chạy ở đâu? | 🔓 Open | Trong container Airflow (2GB — không đủ) · container `pipeline` riêng (Dockerfile.pipeline) · trên host | Container `pipeline` riêng, limit ~6GB; Airflow chỉ điều phối | SPEC-004 | M2 |
 | ADR-008 | Chính sách chuẩn hoá văn bản ở Silver | 🔓 Open | (a) V7: lowercase + bỏ ký tự đặc biệt · (b) chỉ strip HTML + chuẩn hoá khoảng trắng, giữ hoa/thường và dấu câu · (c) giữ cả hai cột | (b) làm cột chính cho embedding/LLM (text ít bị biến đổi hơn); (c) chỉ khi đĩa cho phép | SPEC-002, SPEC-007 | M1 |
-| ADR-009 | Công cụ lọc ngôn ngữ | 🔓 Open | `langdetect` (V7) · fastText lid · bỏ lọc | Benchmark ở T-104 rồi chốt. Ước lượng thô: ~1 ms/dòng ⇒ ~30 giờ CPU cho ~110M dòng — cần đo thật | SPEC-002 | M1 |
+| ADR-009 | Công cụ lọc ngôn ngữ | ✅ Accepted (T-104, tạm chốt) | `langdetect` · fastText `lid.176.ftz` · bỏ lọc | Chọn fastText: 100K dòng trong 8.52 s (11,742 dòng/s), so với langdetect 148.67 s (673 dòng/s), nhanh hơn 17.46×. Peak RSS lần lượt 1,054.7/991.0 MiB; cả hai đạt 49/50 (98%) trên 50 câu ngắn có nhãn thủ công thuộc 10 ngôn ngữ. Ngoại suy tuần tự 110M: fastText ~2.60 giờ CPU, langdetect ~45.43 giờ. Accuracy corpus nhỏ/tự soạn, không phải nhãn review thực; benchmark chỉ trên `Wireless` 100K, chưa chạy lọc vào pipeline/full dataset. | SPEC-002 | M1 |
 
 ---
 
@@ -203,9 +269,9 @@ Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytes
 | FR-002-04 | Làm sạch văn bản: strip HTML, chuẩn hoá khoảng trắng. Lowercase / bỏ ký tự đặc biệt: theo ADR-008 | 🟡 |
 | FR-002-05 | Lọc ngôn ngữ (mặc định giữ `en`, cấu hình được) | ❓ (ADR-009) |
 | FR-002-06 | Output theo schema Silver ở trên | ⚠️ (D-4: đã quyết định, chưa vào schema đóng băng) |
-| NFR-002-01 | DuckDB `memory_limit='6GB'`, `threads=3`; RAM đỉnh ≤ 6GB | 🟡 |
-| NFR-002-02 | Không OOM ở category lớn nhất | ⚠️ (từng OOM) |
-| NFR-002-03 | Spill đĩa ≤ ngân sách (`max_temp_directory_size`, giá trị chốt ở T-105); temp dir nằm trên ổ còn đủ chỗ | 🔴 |
+| NFR-002-01 | DuckDB `memory_limit='4.5GiB'`, `threads=1`; process RSS ≤ 6 GiB | ✅ (Wireless N=16 peak 4,950.8 MiB) |
+| NFR-002-02 | Không OOM ở category lớn nhất | ✅ (Wireless N=16 hoàn tất) |
+| NFR-002-03 | Spill đĩa ≤ 50 GiB; temp dir nằm trên ổ còn đủ chỗ | ✅ (N=16 peak spill 1,946,910,720 B; cap 50 GiB) |
 | NFR-002-04 | Throughput lọc ngôn ngữ được đo; ngoại suy cho toàn bộ dữ liệu nằm trong ngưỡng chấp nhận (ADR-009) | 🔴 |
 
 | AC | Tiêu chí | Cách kiểm |
@@ -213,8 +279,8 @@ Audit ngày 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **25 passed**; `pytes
 | AC-002-01 | Fixture chứa từng loại vi phạm → mỗi dòng vào DLQ đúng reason code; fixture sạch → 0 dòng DLQ | Unit/integration test |
 | AC-002-02 | Mỗi category: `rows_bronze = rows_silver + rows_dlq + rows_deduped + rows_filtered_lang` | Kiểm bằng metrics |
 | AC-002-03 | Không có `review_id` trùng trong Silver của mỗi category; với 2 bản trùng, bản `ingest_time` mới hơn được giữ | Test SQL + fixture |
-| AC-002-04 | Category lớn nhất chạy xong không OOM, RAM đỉnh ≤ 6GB, spill ≤ ngân sách | `peak_rss_mb`, kích thước temp dir |
-| AC-002-05 | Chạy lại cùng category → kết quả giống hệt (số dòng + checksum nội dung) | So checksum |
+| AC-002-04 | Category lớn nhất chạy xong không OOM, RAM đỉnh ≤ 6GB, spill ≤ ngân sách | ✅ Scratch Wireless N=16: tối đa 4,950.8 MiB RSS, 1.81 GiB spill (<50 GiB) |
+| AC-002-05 | Chạy lại cùng category → kết quả giống hệt (số dòng + checksum nội dung) | ✅ Unbucketed, N=16 và rerun N=16: cùng 9,001,289 rows + canonical content SHA-256 |
 | AC-002-06 | Schema Silver không chứa các cột đã loại và chứa mọi cột Gold cần | So schema |
 
 **Làm rõ còn mở.** ADR-008 (chuẩn hoá văn bản), ADR-009 (công cụ lọc ngôn ngữ).
@@ -507,10 +573,10 @@ Mỗi plan/PR trả lời nhanh: có đổi đường dẫn/ghi file ngoài `pip
 | T-110 | Hoàn tất `pipeline_storage` (bỏ client MinIO; gốc dữ liệu từ settings); dọn literal path | AC-000-01…04 | T-003 | M |
 | T-100 | Bronze: thêm test bảo toàn dòng, idempotency, resume | AC-001-01…03 | T-003 | M |
 | T-101 | Bronze: dọn `kaggle/`, `monitoring/`, `state/`, `sample/` theo V7 §3.1; `sample/` → `scripts/dev/` | AC-001-06 | T-100 | S |
-| T-102 | Silver: chuẩn hoá reason code + metrics `rows_*`; test | AC-002-01, 02 | T-003 | M |
-| T-103 | Silver: dedup **trước** khi bỏ `ingest_time`, tie-break tất định | AC-002-03, 06 | T-102 | S |
-| T-104 | Benchmark lọc ngôn ngữ trên 100k dòng, ngoại suy toàn bộ; chốt ADR-009 | NFR-002-04 | T-002 | S |
-| T-105 | Silver: ghi atomic theo category + ngân sách spill (`max_temp_directory_size`); chạy category lớn nhất | AC-002-04, 05 | T-102 | M |
+| T-102 | ✅ Hoàn tất: reason code chuẩn, ghi đủ DLQ và đối soát metrics; test trong `tests/spec/test_ac_002_silver.py` | AC-002-01, 02 | T-003 | M |
+| T-103 | ✅ Hoàn tất: dedup theo `ingest_time`, tie-break ổn định; tests khác timestamp, cùng timestamp, input đảo và rerun | AC-002-03, 06 | T-102 | S |
+| T-104 | ✅ Hoàn tất: benchmark 100K + bộ nhãn thủ công 50 câu; chốt fastText trong ADR-009 (giới hạn đại diện được ghi nhận) | NFR-002-04 (chưa xác minh trên full dataset) | T-002 | S |
+| T-105 | ✅ Hoàn tất: 4.5GiB/1 thread, N=16; Wireless scratch đạt RSS ≤4,950.8 MiB, spill ≤1.81 GiB; unbucketed/N=16/rerun giữ cùng row count + canonical content SHA-256; thêm test resume và Gold multi-part | AC-002-04, 05 | T-102 | M |
 | T-106 | Gold: viết `metrics.md` (định nghĩa metric), thêm tham số `as_of_date` | AC-003-01, 04 | T-103 | M |
 | T-107 | Gold: đồng bộ tests với API hiện tại; golden test cho `agg_*` | AC-003-02, 03, 05 | T-106 | M |
 | T-108 | Gold: rebuild `agg_category`, `agg_category_period`, `agg_product` cho 37 category | AC-003-06 | T-107 | L |
@@ -554,7 +620,7 @@ Mỗi plan/PR trả lời nhanh: có đổi đường dẫn/ghi file ngoài `pip
 | T-504 | Recommendation content-based | FR-008-04 | T-501 | M |
 | T-505 | Đo VRAM khi phục vụ | AC-008-04 | T-502 | S |
 
-### M6 — Web *(hoãn; chỉ lập kế hoạch chi tiết khi M4–M5 đạt AC)*
+### M6 — Web *(chatbot/RAG UI hoãn; dashboard analytics read-only đã triển khai theo yêu cầu phiên 2026-12-05)*
 | ID | Task | AC | Cỡ |
 |---|---|---|---|
 | T-600 | Backend FastAPI theo contract, `docker-compose.web.yml`, `.env.web.example` | AC-009-01, 02 | L |
@@ -565,13 +631,13 @@ Mỗi plan/PR trả lời nhanh: có đổi đường dẫn/ghi file ngoài `pip
 
 ## 8. Truy vết, tiến độ và Definition of Done
 
-### 8.1 Bảng tiến độ theo AC *(audit mới nhất: 2026-12-04)*
+### 8.1 Bảng tiến độ theo AC *(audit mới nhất: 2026-12-05)*
 
 | Spec | Test | Module chính | AC tổng | AC đạt |
 |---|---|---|---|---|
 | SPEC-000 | AC-000-01 fixture integration; JSONL schema test | `pipeline/storage`, `pipeline/dlq`, `utils/`, `configs/` | 4 | 1 |
 | SPEC-001 | AC-001-02: xử lý lại fixture không đổi checksum/nhân file | `pipeline/bronze/` | 6 | 1 |
-| SPEC-002 | Fixture reason-code/dedup/cleaner; chưa đạt AC đầy đủ | `pipeline/silver/` | 6 | 0 |
+| SPEC-002 | T-102/T-103/T-105; reason code, DLQ, metrics, dedup fixture; Wireless scratch RSS/spill/checksum | `pipeline/silver/` | 6 | 5 |
 | SPEC-003 | AC-003-05: API hiện tại pass và test được collect | `pipeline/gold/` | 6 | 1 |
 | SPEC-004 | Chưa có test compose/DAG theo AC | `airflow/`, `docker*`, `.env*` | 5 | 0 |
 | SPEC-005 *(có điều kiện)* | Chưa có | `warehouse/sql/` | 3 | 0 |
@@ -579,7 +645,7 @@ Mỗi plan/PR trả lời nhanh: có đổi đường dẫn/ghi file ngoài `pip
 | SPEC-007 | Chưa có | `pipeline/embedding/`, `vector_store/` | 5 | 0 |
 | SPEC-008 | Chưa có | `web/backend/services/` | 4 | 0 |
 | SPEC-009 *(hoãn)* | Chưa có | `web/` | 2 | 0 |
-| **Tổng** | **3/45 AC verified** | | **45** | **3** |
+| **Tổng** | **8/45 AC verified** | | **45** | **8** |
 
 ### 8.2 Definition of Done (một task / một spec)
 - [ ] Mọi AC liên quan có test hoặc phép đo, **đã chạy và pass**; `pytest --collect-only` liệt kê các test đó (không file test rỗng).

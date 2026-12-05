@@ -78,13 +78,14 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
 <main class="w">
 <section id="tong-quan">
 <h1>Review Analytics Platform — Roadmap V8</h1>
-<p class="sub">V7 viết lại theo Spec-Driven Development: mỗi hạng mục có spec, tiêu chí chấp nhận (AC) đo được và task truy vết được. Phiên bản V8.2 audit 2026-12-05.</p>
-<div class="facts"><span><b>10</b> spec</span><span><b>45</b> tiêu chí chấp nhận</span><span><b>3/45</b> AC đạt và được xác minh</span><span><b>25</b> test pass/collect</span><span><b>7</b> quyết định còn mở</span></div>
+<p class="sub">V7 viết lại theo Spec-Driven Development: mỗi hạng mục có spec, tiêu chí chấp nhận (AC) đo được và task truy vết được. Phiên bản V8.3 audit 2026-12-05.</p>
+<div class="facts"><span><b>10</b> spec</span><span><b>45</b> tiêu chí chấp nhận</span><span><b>8/45</b> AC đạt và được xác minh</span><span><b>61</b> test pass/collect</span><span><b>6</b> quyết định còn mở</span></div>
 <h2>Pipeline theo lớp huy chương</h2>
 <p class="sub">Phần màu đổ đầy tương ứng với AC đã verified, không còn dùng phần trăm ước lượng cũ.</p>
 <div class="flow" id="medal"></div>
 <div class="branch"><span>Từ Gold:</span><span class="node">Dashboard Superset<em>0/4 AC</em></span><span class="node dash">PostgreSQL warehouse<em>0/3 AC, chờ ADR-003</em></span></div>
 <div class="branch"><span>Từ Silver:</span><span class="node">Embedding → ChromaDB<em>0/5 AC</em></span><span class="node">RAG / recommendation<em>0/4 AC</em></span><span class="node dash">Web người dùng<em>0/2 AC, hoãn</em></span></div>
+<p class="sub"><b>Đã có dashboard MVP:</b> web read-only FastAPI/HTML đọc Gold Parquet, bao phủ 37 category. Đây là dashboard analytics riêng, không phải Superset SPEC-006; chat/recommendation SPEC-009 vẫn chưa triển khai.</p>
 
 <h2 style="margin-top:30px">Các hạng mục còn lại</h2>
 <div id="bars"></div>
@@ -133,7 +134,7 @@ footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
 
 <script>
 const $=s=>document.querySelector(s);
-$('#medal').innerHTML=[["Bronze",16.7,"var(--bronze)","SPEC-001 · 1/6 AC","AC-001-02 pass trên fixture"],["Silver",0,"var(--silver)","SPEC-002 · 0/6 AC","Fixture tests pass; AC chưa xác minh"],["Gold",16.7,"var(--gold)","SPEC-003 · 1/6 AC","AC-003-05 pass; API hiện tại"]]
+$('#medal').innerHTML=[["Bronze",16.7,"var(--bronze)","SPEC-001 · 1/6 AC","37/37 TSV; 109.8M rows"],["Silver",83.3,"var(--silver)","SPEC-002 · 5/6 AC","T-102–T-105 verified; 37 partitions"],["Gold",16.7,"var(--gold)","SPEC-003 · 1/6 AC","37/37 category refreshed; 6 global tables"]]
 .map((t,i)=>`${i?'<span class="ar" aria-hidden="true">→</span>':''}<div class="tile" style="--p:${t[1]}%;--c:${t[2]}"><div class="fill"></div><div class="in"><div><b>${t[0]}</b><br><small>${t[3]}</small></div><div><span class="pc">${t[1]}%</span><br><small>${t[4]}</small></div></div></div>`).join('');
 $('#bars').innerHTML=[["Nền tảng dùng chung","SPEC-000 · 1/4 AC",25,"1/4"],["Airflow và triển khai local","SPEC-004 · 0/5 AC",0,"0/5"],["PostgreSQL warehouse","SPEC-005 · 0/3 AC, có điều kiện",0,"0/3"],["Dashboard Superset","SPEC-006 · 0/4 AC",0,"0/4"],["Embedding / vector store","SPEC-007 · 0/5 AC",0,"0/5"],["RAG / recommendation","SPEC-008 · 0/4 AC",0,"0/4"],["Web người dùng","SPEC-009 · 0/2 AC, hoãn",0,"0/2"]]
 .map(r=>`<div class="row"><div class="lb"><b>${r[0]}</b><small>${r[1]}</small></div><div class="track"><i style="width:${r[2]??0}%"></i></div><span class="pc2">${r[3].startsWith('chưa')?'—':r[3]}</span></div>`).join('');
@@ -155,7 +156,7 @@ $('#adr').innerHTML=[["ADR-003","Gold có vào PostgreSQL không?","A: Superset 
 ["ADR-006","Phạm vi embedding","Toàn bộ 110M ≈ 170GB fp32 (loại) · tập con phân tầng · top theo helpful_votes","Tập con phân tầng, ~10k mỗi category ≈ 370k vector.","M4"],
 ["ADR-007","Job nặng chạy ở đâu?","Container Airflow 2GB (không đủ) · container pipeline riêng · host","Container pipeline riêng, limit ~6GB.","M2"],
 ["ADR-008","Chuẩn hoá văn bản ở Silver","Lowercase + bỏ ký tự đặc biệt · chỉ strip HTML và khoảng trắng · giữ cả hai cột","Cột chính giữ text ít biến đổi cho embedding và LLM.","M1"],
-["ADR-009","Công cụ lọc ngôn ngữ","langdetect · fastText lid · bỏ lọc","Benchmark ở T-104. Ở ~1 ms/dòng, 110M dòng cần khoảng 30 giờ CPU.","M1"]]
+["ADR-009","Công cụ lọc ngôn ngữ","langdetect · fastText lid.176 · bỏ lọc","Chọn fastText: 100K trong 8.52s vs 148.67s; 98% mỗi detector trên 50 câu có nhãn. ~2.60 CPU giờ/110M; chưa xác minh trên dữ liệu đầy đủ.","Accepted"]]
 .map(a=>`<div class="adr"><span class="id">${a[0]}</span><div class="q"><b>${a[1]}</b><small>${a[2]}</small></div><div class="rec">${a[3]}</div><span class="d">${a[4]}</span></div>`).join('');
 $('#drift').innerHTML=[["D-1","Partition year/month, thư mục con reviews","Chỉ partition category=<name>","T-001"],["D-2","DATA_ROOT = data/, manifest trong data/metadata","Data lake trên ổ riêng, path qua .env","T-110"],["D-3","Silver quét toàn bộ bronze rồi fetchmany","Streaming theo category sau lỗi OOM do spill đầy đĩa","T-105"],["D-4","Dedup theo ingest_time","ingest_time bị bỏ khỏi output Silver","T-103"],["D-5","Superset trong compose, localhost:8088","Có ý định cài toàn máy","T-300"],["D-6","Gold nạp vào Postgres star schema","Chưa quyết định nạp DB, nghiêng về Parquet","T-300"],["D-7","Gold có test","Test lệch API Gold hiện tại","T-107"],["D-8","Compose/Airflow theo V7 mục 6","Một số cấu hình lệch, chưa liệt kê","T-004"],["D-9","Airflow limit 2GB, job cần 4–6GB","Lỗ hổng thiết kế: job trong container Airflow sẽ OOM","T-202"],["D-10","Không commit bí mật"," .env chứa credential thực","T-004, T-110"],["D-11","MAX_WORKERS=3"," .env đặt 4 nhưng Bronze giới hạn thực tế bằng 3","T-004"]]
 .map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
