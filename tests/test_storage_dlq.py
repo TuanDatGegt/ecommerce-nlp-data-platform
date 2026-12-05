@@ -4,6 +4,8 @@ import pandas as pd
 from pathlib import Path
 from pipeline.storage import PipelineStorage
 from pipeline.dlq import DeadLetterQueue
+from utils.checkpoint import load_manifest, save_manifest
+from utils.metrics import PipelineMetrics
 
 
 @pytest.fixture
@@ -31,6 +33,15 @@ def test_storage_init_directories(temp_storage: PipelineStorage):
         assert (temp_storage.base_dir / layer).is_dir()
 
 
+def test_storage_defaults_to_configured_data_lake_path(tmp_path: Path, monkeypatch):
+    configured_path = tmp_path / "external-data-lake"
+    monkeypatch.setattr("pipeline.storage.pipeline_storage.DATA_LAKE_PATH", configured_path)
+
+    storage = PipelineStorage()
+
+    assert storage.base_dir == configured_path.resolve()
+
+
 def test_save_and_read_parquet(temp_storage: PipelineStorage):
     """Kiểm tra tính năng ghi và đọc lại file Parquet."""
     df_sample = pd.DataFrame(
@@ -44,7 +55,7 @@ def test_save_and_read_parquet(temp_storage: PipelineStorage):
     relative_path = "bronze/reviews/year=2026/month=10/test_part.parquet"
 
     # 1. Thao tác ghi
-    saved_path = temp_storage.save_parquet(df_sample, relative_path)
+    saved_path = temp_storage.write_parquet(df_sample, relative_path)
     assert saved_path.exists()
     assert saved_path.is_file()
 
@@ -104,16 +115,18 @@ def test_dlq_write_error_from_dataframe(
     assert output_path.exists()
     assert "dlq/bronze" in str(output_path)
 
-    # Đọc lại file JSON lỗi để kiểm tra cấu trúc
+    # Đọc lại từng dòng JSONL theo schema DLQ.
     errors = dlq_handler.read_errors("bronze")
     assert len(errors) == 1
 
     err_data = errors[0]
+    assert err_data["record"]["review_id"] == "ERR_01"
+    assert err_data["record"]["star_rating"] == 99
     assert err_data["layer"] == "bronze"
-    assert err_data["source_file"] == "amazon_reviews_test.tsv"
-    assert err_data["error_message"] == "Invalid star_rating value: 99"
-    assert err_data["record_count"] == 1
-    assert err_data["records"][0]["star_rating"] == 99
+    assert err_data["reason"] == "Invalid star_rating value: 99"
+    assert err_data["run_id"]
+    assert err_data["ts"]
+    assert output_path.suffix == ".jsonl"
 
 
 def test_dlq_write_error_from_string_or_dict(dlq_handler: DeadLetterQueue):
@@ -129,4 +142,40 @@ def test_dlq_write_error_from_string_or_dict(dlq_handler: DeadLetterQueue):
 
     errors = dlq_handler.read_errors("silver")
     assert len(errors) == 1
-    assert errors[0]["records"][0]["raw_data"] == "Raw text line corrupted..."
+    assert errors[0]["record"]["raw_data"] == "Raw text line corrupted..."
+    assert errors[0]["reason"] == "Parse Exception"
+
+
+def test_checkpoint_save_is_atomic(tmp_path: Path, monkeypatch):
+    manifest_path = tmp_path / "metadata" / "processed_files.json"
+    save_manifest({"first.tsv": True}, manifest_path)
+    assert load_manifest(manifest_path) == {"first.tsv": True}
+
+    def fail_replace(source, destination):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("utils.checkpoint.os.replace", fail_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        save_manifest({"second.tsv": True}, manifest_path)
+
+    assert load_manifest(manifest_path) == {"first.tsv": True}
+    assert list(manifest_path.parent.glob("*.tmp")) == []
+
+
+def test_metrics_summary_has_row_accounting_fields():
+    metrics = PipelineMetrics()
+    metrics.record_rows(rows_in=10, rows_out=6, rows_dlq=2, rows_dropped=2)
+
+    summary = metrics.summary()
+
+    assert {
+        "rows_in": summary["rows_in"],
+        "rows_out": summary["rows_out"],
+        "rows_dlq": summary["rows_dlq"],
+        "rows_dropped": summary["rows_dropped"],
+    } == {
+        "rows_in": 10,
+        "rows_out": 6,
+        "rows_dlq": 2,
+        "rows_dropped": 2,
+    }

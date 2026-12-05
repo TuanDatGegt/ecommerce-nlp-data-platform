@@ -1,94 +1,100 @@
 ## tests/test_gold_pipeline.py
 import duckdb
 import pandas as pd
-from pipeline.gold.features import create_gold_feature_views
-from pipeline.gold.aggregations import create_gold_aggregation_views
+from pathlib import Path
+
+from pipeline.gold.features import process_nlp_features_by_category
+from pipeline.gold.aggregations import process_dashboard_aggregations_by_category
 
 
-def test_gold_feature_views():
+def _write_silver_fixture(tmp_path: Path, data: dict) -> Path:
+    silver_path = tmp_path / "silver" / "category=Electronics" / "part_00000.parquet"
+    silver_path.parent.mkdir(parents=True)
+    pd.DataFrame(data).to_parquet(silver_path, index=False)
+    return silver_path
+
+
+def test_gold_nlp_features(tmp_path: Path):
     con = duckdb.connect(database=":memory:")
+    try:
+        silver_path = _write_silver_fixture(
+            tmp_path,
+            {
+                "review_id": ["R1", "R2"],
+                "customer_id": ["C1", "C2"],
+                "product_id": ["P1", "P1"],
+                "product_title": ["Phone Case", "Phone Case"],
+                "star_rating": [5, 2],
+                "helpful_votes": [8, 1],
+                "total_votes": [10, 2],
+                "vine": [False, False],
+                "verified_purchase": [True, True],
+                "review_date": ["2026-01-15", "2026-01-20"],
+                "review_headline": ["Awesome", "Bad"],
+                "review_body": [
+                    "Fits perfectly on my phone!",
+                    "Broke after two days.",
+                ],
+            },
+        )
+        output_path = tmp_path / "gold" / "nlp_features.parquet"
 
-    test_silver_data = pd.DataFrame(
-        {
-            "review_id": ["R1", "R2"],
-            "customer_id": ["C1", "C2"],
-            "product_id": ["P1", "P1"],
-            "product_title": ["Phone Case", "Phone Case"],
-            "product_category": ["Electronics", "Electronics"],
-            "star_rating": [5, 2],
-            "helpful_votes": [8, 1],
-            "total_votes": [10, 2],
-            "vine": [False, False],
-            "verified_purchase": [True, True],
-            "review_date": ["2026-01-15", "2026-01-20"],
-            "review_headline": ["Awesome", "Bad"],
-            "review_body": ["Fits perfectly on my phone!", "Broke after two days."],
-            "category": ["Electronics", "Electronics"],
-            "source_file": ["test.tsv", "test.tsv"],
-            "batch_id": ["b1", "b1"],
-            "ingest_time": ["2026-10-01", "2026-10-01"],
-        }
-    )
+        rows = process_nlp_features_by_category(
+            con,
+            silver_path_pattern=str(silver_path),
+            category_name="Electronics",
+            output_parquet_path=str(output_path),
+            min_body_len=0,
+        )
+        features = con.execute("SELECT * FROM tmp_nlp_features").df()
 
-    con.execute("CREATE TABLE t_silver AS SELECT * FROM test_silver_data;")
-    create_gold_feature_views(con, "t_silver")
-
-    df_features = con.execute("SELECT * FROM v_gold_fact_reviews").df()
-
-    assert len(df_features) == 2
-    assert "review_length" in df_features.columns
-    assert "helpful_ratio" in df_features.columns
-    assert "rating_bucket" in df_features.columns
-
-    # R1: 5 sao -&gt; Positive, helpful_ratio = 8/10 = 0.8
-    r1 = df_features[df_features["review_id"] == "R1"].iloc[0]
-    assert r1["rating_bucket"] == "Positive"
-    assert abs(r1["helpful_ratio"] - 0.8) < 1e-4
-
-    # R2: 2 sao -&gt; Negative, helpful_ratio = 1/2 = 0.5
-    r2 = df_features[df_features["review_id"] == "R2"].iloc[0]
-    assert r2["rating_bucket"] == "Negative"
-    assert abs(r2["helpful_ratio"] - 0.5) < 1e-4
-
-    con.close()
+        assert rows == 2
+        assert len(features) == 2
+        assert features["body_len_chars"].tolist() == [27, 21]
+        assert features["sentiment_label_from_rating"].tolist() == [
+            "positive",
+            "negative",
+        ]
+        assert features["is_helpful"].tolist() == [True, False]
+    finally:
+        con.close()
 
 
-def test_gold_aggregation_views():
+def test_gold_dashboard_aggregations(tmp_path: Path):
     con = duckdb.connect(database=":memory:")
+    try:
+        silver_path = _write_silver_fixture(
+            tmp_path,
+            {
+                "review_id": ["R1", "R2", "R3"],
+                "customer_id": ["C1", "C2", "C3"],
+                "product_id": ["P1", "P1", "P2"],
+                "product_title": ["Item A", "Item A", "Item B"],
+                "star_rating": [5, 4, 1],
+                "helpful_votes": [10, 5, 0],
+                "total_votes": [10, 5, 2],
+                "vine": [False, False, False],
+                "verified_purchase": [True, True, False],
+                "review_date": ["2026-01-10", "2026-01-15", "2026-01-20"],
+                "review_headline": ["H1", "H2", "H3"],
+                "review_body": ["Body 1", "Body 2", "Body 3"],
+            },
+        )
 
-    test_silver_data = pd.DataFrame(
-        {
-            "review_id": ["R1", "R2", "R3"],
-            "customer_id": ["C1", "C2", "C3"],
-            "product_id": ["P1", "P1", "P2"],
-            "product_title": ["Item A", "Item A", "Item B"],
-            "product_category": ["Books", "Books", "Books"],
-            "star_rating": [5, 4, 1],
-            "helpful_votes": [10, 5, 0],
-            "total_votes": [10, 5, 2],
-            "vine": [False, False, False],
-            "verified_purchase": [True, True, False],
-            "review_date": ["2026-01-10", "2026-01-15", "2026-01-20"],
-            "review_headline": ["H1", "H2", "H3"],
-            "review_body": ["Body 1", "Body 2", "Body 3"],
-            "category": ["Books", "Books", "Books"],
-            "source_file": ["f1", "f1", "f1"],
-            "batch_id": ["b1", "b1", "b1"],
-            "ingest_time": ["t1", "t1", "t1"],
-        }
-    )
+        process_nlp_features_by_category(
+            con,
+            silver_path_pattern=str(silver_path),
+            category_name="Electronics",
+            output_parquet_path=str(tmp_path / "gold" / "features.parquet"),
+            min_body_len=0,
+        )
+        process_dashboard_aggregations_by_category(con, "Electronics")
 
-    con.execute("CREATE TABLE t_silver AS SELECT * FROM test_silver_data;")
-    create_gold_feature_views(con, "t_silver")
-    create_gold_aggregation_views(con, "v_gold_fact_reviews")
-
-    df_prod = con.execute(
-        "SELECT * FROM v_gold_agg_product WHERE product_id = 'P1'"
-    ).df()
-    assert len(df_prod) == 1
-    p1 = df_prod.iloc[0]
-    assert p1["total_reviews"] == 2
-    assert p1["avg_star_rating"] == 4.5
-    assert p1["positive_reviews_count"] == 2
-
-    con.close()
+        product = con.execute(
+            "SELECT * FROM tmp_product_stats WHERE product_id = 'P1'"
+        ).df()
+        assert len(product) == 1
+        assert product.iloc[0]["review_count"] == 2
+        assert product.iloc[0]["avg_rating"] == 4.5
+    finally:
+        con.close()

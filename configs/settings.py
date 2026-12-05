@@ -40,10 +40,14 @@ DLQ_DATA_PATH = DATA_LAKE_PATH / "dlq"
 
 METADATA_PATH = DATA_LAKE_PATH / "metadata"
 
-MANIFEST_PATH = PROJECT_ROOT / os.getenv(
-    "MANIFEST_PATH",
-    "data/metadata/processed_files.json",
-)
+_manifest_setting = os.getenv("MANIFEST_PATH")
+if _manifest_setting:
+    _manifest_path = Path(_manifest_setting)
+    MANIFEST_PATH = (
+        _manifest_path if _manifest_path.is_absolute() else PROJECT_ROOT / _manifest_path
+    )
+else:
+    MANIFEST_PATH = DATA_LAKE_PATH / "metadata" / "processed_files.json"
 
 
 # =====================================================================

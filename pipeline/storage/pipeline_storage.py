@@ -1,8 +1,8 @@
 ## pipeline/storage/pipeline_storage.py
-import os
 import glob
 import logging
 from pathlib import Path
+from typing import List
 import pandas as pd
 from configs.settings import DATA_LAKE_PATH
 
@@ -33,7 +33,40 @@ class PipelineStorage:
         clean_path = str(relative_path).lstrip("/").lstrip("\\")
         return self.base_dir / clean_path
 
-    def save_parquet(
+    def list_files(self, relative_path: str, pattern: str = "*") -> List[Path]:
+        """
+        Liệt kê danh sách các file trong thư mục relative_path theo pattern chỉ định.
+
+        Args:
+            relative_path: Đường dẫn tương đối tính từ DATA_LAKE_PATH (vd: 'bronze/test_category')
+            pattern: Pattern tìm kiếm file (mặc định `*`, `*.parquet`, hoặc `*.jsonl`)
+        Returns:
+            Danh sách các đối tượng Path của các file tìm thấy.
+        """
+
+        target_dir = self.get_full_path(relative_path)
+        if not target_dir.exists() or not target_dir.is_dir():
+            return []
+
+        # Chỉ lấy file (bỏ qua thư mục con) và sắp xếp tất định
+        return sorted([f for f in target_dir.glob(pattern) if f.is_file()])
+
+    def delete_file(self, relative_path: str) -> bool:
+        """
+        Xóa một file tại đường dẫn tương đối chỉ định.
+
+        Args:
+            relative_path: Đường dẫn file cần xóa (vd: 'bronze/test/part_0.parquet')
+        Returns:
+            True nếu xóa thành công, False nếu file không tồn tại hoặc không phải là file.
+        """
+        target_file = self.get_full_path(relative_path)
+        if target_file.exists() and target_file.is_file():
+            target_file.unlink()
+            return True
+        return False
+
+    def write_parquet(
         self, df: pd.DataFrame, relative_path: str | Path, compression: str = "zstd"
     ) -> Path:
         """Ghi DataFrame ra tệp Parquet tại thư mục chỉ định."""
@@ -42,6 +75,12 @@ class PipelineStorage:
         df.to_parquet(full_path, index=False, compression=compression)
         logger.info(f"[STORAGE] Đã ghi Parquet: {full_path}")
         return full_path
+
+    def save_parquet(
+        self, df: pd.DataFrame, relative_path: str | Path, compression: str = "zstd"
+    ) -> Path:
+        """Tương thích ngược với các caller đang dùng tên save_parquet."""
+        return self.write_parquet(df, relative_path, compression)
 
     def read_parquet(self, relative_path_or_pattern: str | Path) -> pd.DataFrame:
         """Đọc tệp Parquet hoặc wildcard pattern."""

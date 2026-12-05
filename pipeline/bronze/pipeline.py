@@ -1,6 +1,5 @@
 ## pipeline/bronze/pipeline.py
 import os
-import json
 import uuid
 import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
@@ -20,6 +19,7 @@ from pipeline.bronze.processor import (
     validate_chunk,
     process_and_save_chunk,
 )
+from utils.checkpoint import load_manifest, save_manifest
 from utils.logger import setup_logger
 
 logger = setup_logger("bronze_pipeline", "logs/bronze_pipeline.log")
@@ -29,14 +29,7 @@ CHECKPOINT_PATH = Path(MANIFEST_PATH)
 
 def load_processed_files() -> dict:
     """Đọc tệp manifest theo dõi các file đã xử lý thành công."""
-    if CHECKPOINT_PATH.exists():
-        try:
-            with open(CHECKPOINT_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception as e:
-            logger.warning(f"Failed to read checkpoint manifest: {e}")
-            return {}
-    return {}
+    return load_manifest(CHECKPOINT_PATH)
 
 
 def mark_file_as_processed(file_name: str, record_count: int) -> None:
@@ -50,8 +43,7 @@ def mark_file_as_processed(file_name: str, record_count: int) -> None:
         "total_records": record_count,
     }
 
-    with open(CHECKPOINT_PATH, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=4)
+    save_manifest(manifest, CHECKPOINT_PATH)
 
 
 def is_file_processed(file_name: str) -> bool:

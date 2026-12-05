@@ -1,20 +1,19 @@
 ## tests/test_e2e_pipeline.py
-import os
 import pytest
 import pandas as pd
 from pathlib import Path
-from unittest.mock import patch
 
 from pipeline.storage import PipelineStorage
 from pipeline.bronze.processor import (
+    add_metadata_columns,
     optimize_dataframe,
     validate_chunk,
     process_and_save_chunk,
 )
 from pipeline.silver.cleaner import clean_review_dataframe
 from pipeline.silver.validator import create_validation_views
-from pipeline.gold.features import create_gold_feature_views
-from pipeline.gold.aggregations import create_gold_aggregation_views
+from pipeline.gold.features import process_nlp_features_by_category
+from pipeline.gold.aggregations import process_dashboard_aggregations_by_category
 import duckdb
 
 
@@ -69,8 +68,8 @@ def test_e2e_pipeline_flow(mock_pipeline_storage: PipelineStorage):
     # STEP 2: XỬ LÝ TẦNG BRONZE
     # =========================================================================
     df_opt = optimize_dataframe(df_raw)
-    df_bronze = validate_chunk(df_opt)
-    df_bronze["source_file"] = "mock_reviews.tsv"
+    df_with_metadata = add_metadata_columns(df_opt, "mock_reviews.tsv", "test-batch")
+    df_bronze = validate_chunk(df_with_metadata)
     df_bronze["category"] = "Electronics"
 
     bronze_path = process_and_save_chunk(
@@ -82,8 +81,8 @@ def test_e2e_pipeline_flow(mock_pipeline_storage: PipelineStorage):
         chunk_idx=0,
     )
     assert bronze_path.exists()
-    assert "data/bronze/reviews/year=2026/month=01/category=Electronics" in str(
-        bronze_path
+    assert bronze_path.relative_to(storage.base_dir).as_posix() == (
+        "bronze/category=Electronics/part_00000.parquet"
     )
 
     # =========================================================================
@@ -99,11 +98,10 @@ def test_e2e_pipeline_flow(mock_pipeline_storage: PipelineStorage):
     valid_silver_df = con.execute("SELECT * FROM v_silver_valid").df()
     invalid_silver_df = con.execute("SELECT * FROM v_silver_invalid").df()
 
-    # R3_BAD bị loại do rating 99 -&gt; 1 bản ghi lỗi
-    assert len(invalid_silver_df) == 1
-    assert invalid_silver_df["review_id"].iloc[0] == "R3_BAD"
+    # Bronze hiện lọc rating 99 trước khi ghi; Silver không nhận bản ghi lỗi.
+    assert len(invalid_silver_df) == 0
 
-    # R1 và R2 đạt chuẩn (R2 trùng bị khử) -&gt; 2 bản ghi hợp lệ
+    # R1 và R2 đạt chuẩn (R2 trùng đã bị Bronze khử) -> 2 bản ghi hợp lệ
     assert len(valid_silver_df) == 2
 
     # ทำ sạch văn bản
@@ -122,21 +120,31 @@ def test_e2e_pipeline_flow(mock_pipeline_storage: PipelineStorage):
         f"CREATE TABLE t_silver AS SELECT * FROM read_parquet('{silver_path}');"
     )
 
-    create_gold_feature_views(con, "t_silver")
-    create_gold_aggregation_views(con, "v_gold_fact_reviews")
+    gold_path = storage.get_full_path(
+        "gold/nlp_features/category=Electronics/part_00000.parquet"
+    )
+    rows = process_nlp_features_by_category(
+        con,
+        silver_path_pattern=str(silver_path),
+        category_name="Electronics",
+        output_parquet_path=str(gold_path),
+        min_body_len=0,
+    )
+    process_dashboard_aggregations_by_category(con, "Electronics")
 
-    fact_df = con.execute("SELECT * FROM v_gold_fact_reviews").df()
-    agg_prod_df = con.execute("SELECT * FROM v_gold_agg_product").df()
+    fact_df = con.execute("SELECT * FROM tmp_nlp_features").df()
+    agg_prod_df = con.execute("SELECT * FROM tmp_product_stats").df()
 
     # Kiểm tra Fact Features
-    assert "review_length" in fact_df.columns
-    assert "helpful_ratio" in fact_df.columns
-    assert "rating_bucket" in fact_df.columns
-    assert set(fact_df["rating_bucket"]) == {"Positive"}
+    assert rows == 2
+    assert "body_len_chars" in fact_df.columns
+    assert "is_helpful" in fact_df.columns
+    assert "sentiment_label_from_rating" in fact_df.columns
+    assert set(fact_df["sentiment_label_from_rating"]) == {"positive"}
 
     # Kiểm tra Aggregations
     assert len(agg_prod_df) == 1  # 1 sản phẩm P001
-    assert agg_prod_df["total_reviews"].iloc[0] == 2
-    assert agg_prod_df["avg_star_rating"].iloc[0] == 4.5
+    assert agg_prod_df["review_count"].iloc[0] == 2
+    assert agg_prod_df["avg_rating"].iloc[0] == 4.5
 
     con.close()

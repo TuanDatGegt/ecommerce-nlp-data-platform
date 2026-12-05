@@ -101,4 +101,4 @@ def process_and_save_chunk(
 ) -> Path:
     """Ghi trực tiếp DataFrame ra tệp Parquet phân vùng tại data/bronze/."""
     relative_path = f"bronze/category={category}/part_{chunk_idx:05d}.parquet"
-    return storage.save_parquet(df, relative_path, compression=COMPRESSION)
+    return storage.write_parquet(df, relative_path, compression=COMPRESSION)

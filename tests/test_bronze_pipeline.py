@@ -65,9 +65,8 @@ def test_process_and_save_chunk(tmp_path: Path):
     )
 
     assert saved_path.exists()
-    assert (
-        "data/bronze/reviews/year=2026/month=10/category=Books/part_00000.parquet"
-        in str(saved_path)
+    assert saved_path.relative_to(storage.base_dir).as_posix() == (
+        "bronze/category=Books/part_00000.parquet"
     )
 
 

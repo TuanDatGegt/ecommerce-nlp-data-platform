@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap V8 — Review Analytics Platform</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#566574;--line:#d5dce3;--acc:#1f5f7a;--acc2:#dcebf1;--warn:#9a5b00;--warn2:#fcefd6;--ok:#17653f;
+--bronze:#b9773a;--silver:#8e9aa6;--gold:#d1a722;--s1:#1f5f7a;--s2:#3b7e99;--s3:#5f9bb3;--s4:#8bb7c9;--s5:#b5d3df}
+@media(prefers-color-scheme:dark){:root{--bg:#0f161d;--card:#17212b;--ink:#e6ecf1;--mute:#93a3b1;--line:#2a3743;--acc:#6fb7d3;--acc2:#16303b;--warn:#f0b85a;--warn2:#2e2410;--ok:#5fcf98;
+--bronze:#d08c50;--silver:#aab4be;--gold:#e3bd3b;--s1:#4f9ab9;--s2:#3f7f9b;--s3:#336a82;--s4:#28566a;--s5:#1f4455}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.w{max-width:1020px;margin:0 auto;padding:0 20px}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .w{display:flex;gap:18px;overflow-x:auto;padding-top:10px;padding-bottom:10px;font-size:14px}
+nav a{color:var(--mute);text-decoration:none;white-space:nowrap}nav a:hover,nav a:focus-visible{color:var(--acc);outline:none;text-decoration:underline}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.1;letter-spacing:-.02em;margin:36px 0 10px}
+h2{font-size:22px;letter-spacing:-.01em;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 16px;max-width:64ch}
+section{padding:34px 0 6px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin:18px 0 26px;font-size:15px}
+.facts b{font-size:22px;font-variant-numeric:tabular-nums}
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:stretch;gap:10px}
+.ar{align-self:center;color:var(--mute);font-size:22px}
+.tile{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;min-height:170px;background:var(--card)}
+.fill{position:absolute;left:0;right:0;bottom:0;height:var(--p);background:var(--c);opacity:.34;border-top:3px solid var(--c)}
+.tile div.in{position:relative;padding:16px;display:flex;flex-direction:column;height:100%;justify-content:space-between;min-height:170px}
+.tile b{font-size:19px}.tile .pc{font-size:42px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.tile small{color:var(--mute)}
+.branch{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
+.node{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;color:var(--ink)}
+.node em{font-style:normal;color:var(--mute);margin-left:6px}
+.node.dash{border-style:dashed}
+.row{display:grid;grid-template-columns:minmax(150px,230px) 1fr 70px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.lb small{display:block;color:var(--mute);font-size:13px}
+.track{height:12px;background:var(--acc2);border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.pc2{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.loop{display:flex;flex-wrap:wrap;gap:0;margin:10px 0}
+.step{position:relative;background:var(--card);border:1px solid var(--line);padding:9px 14px;margin:0 -1px -1px 0;font-size:15px}
+.step:first-child{border-radius:10px 0 0 10px}.step:last-child{border-radius:0 10px 10px 0}
+.step.v{background:var(--acc);color:var(--card);border-color:var(--acc);font-weight:600}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 28px;margin:14px 0;padding:0;list-style:none;color:var(--mute);font-size:15px}
+.rules b{color:var(--ink)}
+.tl{margin:10px 0;padding:0 0 0 22px;border-left:2px solid var(--line);list-style:none}
+.tl li{position:relative;padding:0 0 18px 6px}
+.tl li::before{content:"";position:absolute;left:-30px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid var(--bg)}
+.tl li.def::before{background:var(--mute)}
+.tl h3{font-size:17px;margin:0}
+.tl .m{color:var(--mute);font-size:14px}
+.chip{display:inline-block;font-size:12.5px;border:1px solid var(--line);border-radius:99px;padding:0 9px;margin-left:6px;color:var(--mute);vertical-align:2px}
+.chip.p{border-color:var(--acc);color:var(--acc)}
+.bar{display:flex;height:34px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin:14px 0 10px}
+.bar span{min-width:2px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute)}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.adr{display:grid;grid-template-columns:78px 1fr 1fr 64px;gap:4px 16px;padding:13px 0;border-bottom:1px solid var(--line);font-size:15px}
+.adr .id{font-weight:700;color:var(--warn)}
+.adr .q b{display:block}.adr small{color:var(--mute);font-size:13.5px}
+.adr .rec{border-left:3px solid var(--acc);padding-left:10px}
+.adr .d{text-align:right;font-weight:600}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:600;font-size:17px}
+summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin-top:10px}
+td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.cg{columns:2 300px;column-gap:30px;margin:10px 0 0;padding-left:18px;font-size:15px}
+footer{padding:30px 0 50px;color:var(--mute);font-size:14px}
+@media(max-width:700px){.flow{grid-template-columns:1fr}.ar{transform:rotate(90deg);justify-self:center}.row{grid-template-columns:1fr 56px}.row .track{grid-column:1/-1;order:3}.adr{grid-template-columns:1fr}.adr .d{text-align:left}}
+</style>
+</head>
+<body>
+<nav><div class="w"><a href="#tong-quan">Tổng quan</a><a href="#vong-lap">Quy trình SDD</a><a href="#lo-trinh">Lộ trình</a><a href="#ram">Ngân sách RAM</a><a href="#quyet-dinh">Cần quyết</a><a href="#them">Drift &amp; nguyên tắc</a></div></nav>
+
+<main class="w">
+<section id="tong-quan">
+<h1>Review Analytics Platform — Roadmap V8</h1>
+<p class="sub">V7 viết lại theo Spec-Driven Development: mỗi hạng mục có spec, tiêu chí chấp nhận (AC) đo được và task truy vết được. Phiên bản V8.2 audit 2026-12-05.</p>
+<div class="facts"><span><b>10</b> spec</span><span><b>45</b> tiêu chí chấp nhận</span><span><b>3/45</b> AC đạt và được xác minh</span><span><b>25</b> test pass/collect</span><span><b>7</b> quyết định còn mở</span></div>
+<h2>Pipeline theo lớp huy chương</h2>
+<p class="sub">Phần màu đổ đầy tương ứng với AC đã verified, không còn dùng phần trăm ước lượng cũ.</p>
+<div class="flow" id="medal"></div>
+<div class="branch"><span>Từ Gold:</span><span class="node">Dashboard Superset<em>0/4 AC</em></span><span class="node dash">PostgreSQL warehouse<em>0/3 AC, chờ ADR-003</em></span></div>
+<div class="branch"><span>Từ Silver:</span><span class="node">Embedding → ChromaDB<em>0/5 AC</em></span><span class="node">RAG / recommendation<em>0/4 AC</em></span><span class="node dash">Web người dùng<em>0/2 AC, hoãn</em></span></div>
+
+<h2 style="margin-top:30px">Các hạng mục còn lại</h2>
+<div id="bars"></div>
+</section>
+
+<section id="vong-lap">
+<h2>Quy trình SDD</h2>
+<p class="sub">Spec là nguồn sự thật. Bước nào cũng quay về tiêu chí chấp nhận; code lệch spec thì sửa code hoặc sửa spec, không để lệch âm thầm.</p>
+<div class="loop" id="loop"></div>
+<ul class="rules">
+<li><b>Spec trước, code sau.</b> Không viết code cho yêu cầu chưa có AC.</li>
+<li><b>Mỗi AC có test hoặc phép đo.</b> Chưa có test thì chưa Done.</li>
+<li><b>Đổi hành vi thì sửa spec</b> trong cùng commit.</li>
+<li><b>Mục cần làm rõ chặn task liên quan.</b> Không đoán trong lúc code.</li>
+<li><b>Tiến độ = AC đạt / 45.</b> Thay cho phần trăm cảm tính.</li>
+</ul>
+</section>
+
+<section id="lo-trinh">
+<h2>Lộ trình theo milestone</h2>
+<p class="sub">Đường găng là Bronze → Silver → Gold. Sau M2, dashboard (M3) và embedding (M4) chạy song song được.</p>
+<ol class="tl" id="tl"></ol>
+</section>
+
+<section id="ram">
+<h2>Ngân sách RAM khi chạy nặng nhất</h2>
+<p class="sub">Service nền khoảng 8GB cộng một job batch tối đa 6GB, tổng khoảng 14GB trên 16GB. Chỉ chạy một job nặng tại một thời điểm; web (~2.5GB) không nằm trong tổng này.</p>
+<div class="bar" id="bar" role="img" aria-label="Phân bổ RAM: nền 8GB, batch 6GB, đệm 2GB"></div>
+<div class="leg" id="leg"></div>
+</section>
+
+<section id="quyet-dinh">
+<h2>Quyết định cần chốt</h2>
+<p class="sub">Mỗi quyết định chặn một spec cụ thể. Cột phải là hạn chốt (milestone).</p>
+<div id="adr"></div>
+</section>
+
+<section id="them">
+<details><summary>Sổ drift: V7 nói gì, thực tế đang thế nào</summary>
+<p class="sub" style="margin-top:8px">D-1 đến D-6 ghi từ các quyết định đã phát sinh sau V7, cần đối chiếu với repo ở T-004.</p>
+<div class="scroll"><table><thead><tr><th>#</th><th>V7</th><th>Thực tế ghi nhận</th><th>Task</th></tr></thead><tbody id="drift"></tbody></table></div></details>
+<details><summary>10 nguyên tắc bất biến (constitution)</summary><ol class="cg" id="cons"></ol></details>
+</section>
+<footer>Chi tiết yêu cầu chức năng, phi chức năng và AC của từng spec nằm trong roadmap_v8.md.</footer>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+$('#medal').innerHTML=[["Bronze",16.7,"var(--bronze)","SPEC-001 · 1/6 AC","AC-001-02 pass trên fixture"],["Silver",0,"var(--silver)","SPEC-002 · 0/6 AC","Fixture tests pass; AC chưa xác minh"],["Gold",16.7,"var(--gold)","SPEC-003 · 1/6 AC","AC-003-05 pass; API hiện tại"]]
+.map((t,i)=>`${i?'<span class="ar" aria-hidden="true">→</span>':''}<div class="tile" style="--p:${t[1]}%;--c:${t[2]}"><div class="fill"></div><div class="in"><div><b>${t[0]}</b><br><small>${t[3]}</small></div><div><span class="pc">${t[1]}%</span><br><small>${t[4]}</small></div></div></div>`).join('');
+$('#bars').innerHTML=[["Nền tảng dùng chung","SPEC-000 · 1/4 AC",25,"1/4"],["Airflow và triển khai local","SPEC-004 · 0/5 AC",0,"0/5"],["PostgreSQL warehouse","SPEC-005 · 0/3 AC, có điều kiện",0,"0/3"],["Dashboard Superset","SPEC-006 · 0/4 AC",0,"0/4"],["Embedding / vector store","SPEC-007 · 0/5 AC",0,"0/5"],["RAG / recommendation","SPEC-008 · 0/4 AC",0,"0/4"],["Web người dùng","SPEC-009 · 0/2 AC, hoãn",0,"0/2"]]
+.map(r=>`<div class="row"><div class="lb"><b>${r[0]}</b><small>${r[1]}</small></div><div class="track"><i style="width:${r[2]??0}%"></i></div><span class="pc2">${r[3].startsWith('chưa')?'—':r[3]}</span></div>`).join('');
+$('#loop').innerHTML=["Constitution","Specify","Clarify","Plan","Tasks","Implement","Verify (AC)","Reconcile"].map(s=>`<span class="step${s.startsWith('Verify')?' v':''}">${s}</span>`).join('');
+$('#tl').innerHTML=[["M0","Đóng băng spec và đo thực tế","T-000…005","Viết spec, tạo fixture có lỗi cố ý, chạy audit để có số AC đạt thật.",6,""],
+["M1","Bronze → Silver → Gold đạt AC","SPEC-000…003","Bảo toàn số dòng, idempotent, ngân sách spill đĩa, đồng bộ test Gold, chạy đủ 37 category.",11,""],
+["M2","Orchestration và triển khai local","SPEC-004","Pin version image, bỏ MinIO, container pipeline riêng, DAG có pool 1 slot.",5,""],
+["M3","Lớp phân tích","SPEC-006, SPEC-005 nếu cần","Datasets chỉ đọc bảng agg_*, dashboard 37 category; Postgres nếu ADR-003 chọn B hoặc C.",6,"song song với M4"],
+["M4","Embedding và vector store","SPEC-007","Tập con phân tầng, shard .npy resumable, upsert Chroma, 20 truy vấn vàng.",5,"song song với M3"],
+["M5","RAG và recommendation","SPEC-008","Retrieval có trích dẫn, ngưỡng “không đủ dữ liệu”, bộ eval 30 câu.",6,""],
+["M6","Web cho người dùng","SPEC-009","Hoãn tới khi M4–M5 đạt AC.",3,"hoãn"]]
+.map(m=>`<li class="${m[5]=='hoãn'?'def':''}"><h3>${m[0]} · ${m[1]}${m[5]?`<span class="chip ${m[5]=='hoãn'?'':'p'}">${m[5]}</span>`:''}</h3><div class="m">${m[2]} · ${m[4]} task</div><div>${m[3]}</div></li>`).join('');
+const R=[["OS + desktop",2,"var(--s1)"],["PostgreSQL",1.5,"var(--s2)"],["Airflow",2,"var(--s3)"],["ChromaDB",1,"var(--s4)"],["Superset",1.5,"var(--s5)"],["Job batch (tối đa)",6,"var(--warn)"],["Đệm còn lại",2,"transparent"]];
+$('#bar').innerHTML=R.map(r=>`<span title="${r[0]} ${r[1]}GB" style="flex:${r[1]};background:${r[2]}"></span>`).join('');
+$('#leg').innerHTML=R.map(r=>`<span><i style="background:${r[2]};border:1px solid var(--line)"></i>${r[0]} ${r[1]}GB</span>`).join('');
+$('#adr').innerHTML=[["ADR-003","Gold có vào PostgreSQL không?","A: Superset đọc thẳng Parquet qua DuckDB · B: Postgres chỉ chứa bảng agg_* · C: star schema đầy đủ ~110M dòng","A trước; B khi cần đa người dùng hoặc online. Tránh C trừ khi có use case rõ.","M3"],
+["ADR-004","Superset chạy trong compose hay cài toàn máy?","A: container trong compose · B: cài native dùng chung nhiều project","B nếu dùng chung nhiều project; A nếu muốn repo tự đóng gói.","M3"],
+["ADR-005","LLM cho chat: local hay API ngoài?","Local chỉ vừa model cỡ ≲3B lượng tử (4GB VRAM) · API ngoài","Quyết định sau khi có kết quả retrieval eval.","M5"],
+["ADR-006","Phạm vi embedding","Toàn bộ 110M ≈ 170GB fp32 (loại) · tập con phân tầng · top theo helpful_votes","Tập con phân tầng, ~10k mỗi category ≈ 370k vector.","M4"],
+["ADR-007","Job nặng chạy ở đâu?","Container Airflow 2GB (không đủ) · container pipeline riêng · host","Container pipeline riêng, limit ~6GB.","M2"],
+["ADR-008","Chuẩn hoá văn bản ở Silver","Lowercase + bỏ ký tự đặc biệt · chỉ strip HTML và khoảng trắng · giữ cả hai cột","Cột chính giữ text ít biến đổi cho embedding và LLM.","M1"],
+["ADR-009","Công cụ lọc ngôn ngữ","langdetect · fastText lid · bỏ lọc","Benchmark ở T-104. Ở ~1 ms/dòng, 110M dòng cần khoảng 30 giờ CPU.","M1"]]
+.map(a=>`<div class="adr"><span class="id">${a[0]}</span><div class="q"><b>${a[1]}</b><small>${a[2]}</small></div><div class="rec">${a[3]}</div><span class="d">${a[4]}</span></div>`).join('');
+$('#drift').innerHTML=[["D-1","Partition year/month, thư mục con reviews","Chỉ partition category=<name>","T-001"],["D-2","DATA_ROOT = data/, manifest trong data/metadata","Data lake trên ổ riêng, path qua .env","T-110"],["D-3","Silver quét toàn bộ bronze rồi fetchmany","Streaming theo category sau lỗi OOM do spill đầy đĩa","T-105"],["D-4","Dedup theo ingest_time","ingest_time bị bỏ khỏi output Silver","T-103"],["D-5","Superset trong compose, localhost:8088","Có ý định cài toàn máy","T-300"],["D-6","Gold nạp vào Postgres star schema","Chưa quyết định nạp DB, nghiêng về Parquet","T-300"],["D-7","Gold có test","Test lệch API Gold hiện tại","T-107"],["D-8","Compose/Airflow theo V7 mục 6","Một số cấu hình lệch, chưa liệt kê","T-004"],["D-9","Airflow limit 2GB, job cần 4–6GB","Lỗ hổng thiết kế: job trong container Airflow sẽ OOM","T-202"],["D-10","Không commit bí mật"," .env chứa credential thực","T-004, T-110"],["D-11","MAX_WORKERS=3"," .env đặt 4 nhưng Bronze giới hạn thực tế bằng 3","T-004"]]
+.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+$('#cons').innerHTML=["Local-first, online-ready: chỉ pipeline_storage biết dữ liệu nằm ở đâu","Ngân sách RAM/VRAM là ràng buộc cứng (≤ 14/16GB)","Ngân sách đĩa: mọi job khai báo giới hạn temp/spill","Streaming, out-of-core: đơn vị công việc là file hoặc category","Idempotent và resumable","Không loại bỏ im lặng: in = out + dlq + dropped","Một cửa I/O và cấu hình, không hardcode path hay bí mật","Service để dành (web/) không chạy mặc định","Test thật: pass chỉ tính khi pytest --collect-only thấy test của AC đó","Spec là nguồn sự thật, lệch thì ghi vào sổ drift"].map(t=>`<li>${t}</li>`).join('');
+</script>
+</body>
+</html>
