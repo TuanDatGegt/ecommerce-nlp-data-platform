@@ -3,22 +3,26 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>E-commerce review dashboard</title>
+    <title>Review analytical book</title>
     <link rel="stylesheet" href="/static/dashboard.css">
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+    <script src="/static/dashboard.js" defer></script>
   </head>
   <body>
-    <main class="page">
-      <header class="page-header">
+    <main class="book">
+      <header class="book-header">
         <div>
-          <p class="eyebrow">GOLD DATA LAKE</p>
-          <h1>Review dashboard</h1>
-          <p class="subtitle">Tổng hợp đánh giá sản phẩm theo danh mục</p>
+          <p class="eyebrow">GOLD DATA LAKE · REVIEW ANALYTICS</p>
+          <h1>Review analytical book</h1>
+          <p class="subtitle">Phân tích đánh giá sản phẩm · số liệu rating-based</p>
         </div>
-        <div id="status" class="status" role="status" aria-live="polite">Đang tải dữ liệu…</div>
+        <div id="status" class="status" role="status" aria-live="polite">Đang tải marts…</div>
       </header>
 
-      <section class="filters" aria-label="Bộ lọc">
-        <label>Danh mục
+      <details class="filter-panel">
+        <summary>Bộ lọc toàn cục · nhấn để mở</summary>
+        <section class="global-filters" aria-label="Bộ lọc toàn cục">
+        <label>Danh mục đang khám phá
           <select id="category" aria-label="Chọn danh mục"></select>
         </label>
         <label>Từ tháng
@@ -27,81 +31,256 @@
         <label>Đến tháng
           <input id="end-month" type="month">
         </label>
+        <label>Từ ngày
+          <input id="filter-start-date" type="date">
+        </label>
+        <label>Đến ngày
+          <input id="filter-end-date" type="date">
+        </label>
+        <label>Năm
+          <input id="filter-year" type="number" min="1900" max="2100" placeholder="Tất cả">
+        </label>
+        <label>Tháng
+          <select id="filter-month">
+            <option value="">Tất cả</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+            <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+            <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+          </select>
+        </label>
+        <label>Product ID
+          <input id="filter-product-id" type="search" maxlength="128" placeholder="Tất cả">
+        </label>
+        <label>Sao
+          <select id="filter-rating">
+            <option value="">Tất cả</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option>
+          </select>
+        </label>
+        <label>Verified
+          <select id="filter-verified">
+            <option value="">Tất cả</option><option value="true">Có</option><option value="false">Không</option>
+          </select>
+        </label>
+        <label>Vine
+          <select id="filter-vine">
+            <option value="">Tất cả</option><option value="true">Có</option><option value="false">Không</option>
+          </select>
+        </label>
         <label>Ngưỡng review / sản phẩm
-          <input id="min-reviews" type="number" min="1" value="10">
+          <input id="min-reviews" type="number" min="1" max="1000000" value="10">
         </label>
         <button id="apply-filters" type="button">Áp dụng</button>
-      </section>
+        </section>
+      </details>
 
       <section id="error" class="error" role="alert" hidden></section>
 
-      <section class="kpis" aria-label="Chỉ số chính">
-        <article class="card kpi"><span>Tổng review</span><strong id="kpi-reviews">—</strong></article>
-        <article class="card kpi"><span>Điểm trung bình</span><strong id="kpi-rating">—</strong></article>
-        <article class="card kpi"><span>Verified purchase</span><strong id="kpi-verified">—</strong></article>
-        <article class="card kpi"><span>Helpful votes trung bình</span><strong id="kpi-helpful">—</strong></article>
+      <nav class="book-navigation" aria-label="Điều hướng slide">
+        <button id="previous-chapter" type="button" disabled>← Slide trước</button>
+        <div class="page-status">
+          <strong id="page-label">Slide 1 / 8</strong>
+          <span id="chapter-label">Tổng quan</span>
+          <div class="progress-track" aria-label="Tiến độ đọc">
+            <div id="progress" class="progress"></div>
+          </div>
+        </div>
+        <button id="next-chapter" type="button">Slide tiếp →</button>
+      </nav>
+
+      <section class="chapter" data-chapter="1">
+        <div class="slide-panel" data-slide-label="Tổng quan">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 1</p>
+          <h2>Toàn cảnh đánh giá</h2>
+          <p>Review seasonality theo ngày review; positive rate là tỷ lệ rating 4–5 sao.</p>
+        </header>
+        <div class="kpis">
+          <article class="card kpi"><span>Tổng review</span><strong id="overview-reviews">—</strong></article>
+          <article class="card kpi"><span>Sản phẩm (toàn kỳ)</span><strong id="overview-products">—</strong></article>
+          <article class="card kpi"><span>Category</span><strong id="overview-categories">—</strong></article>
+          <article class="card kpi"><span>Rating trung bình</span><strong id="overview-rating">—</strong></article>
+          <article class="card kpi"><span>Positive rate · rating-based</span><strong id="overview-positive">—</strong></article>
+          <article class="card kpi"><span>Verified rate</span><strong id="overview-verified">—</strong></article>
+        </div>
+        <div class="chart-grid">
+          <article class="card"><h3>1 · Review theo tháng/năm</h3><div id="overview-monthly" class="chart"></div></article>
+          <article class="card"><h3>2 · Phân bố rating</h3><div id="overview-ratings" class="chart"></div></article>
+          <article class="card"><h3>3 · Review theo category</h3><div id="overview-categories-chart" class="chart"></div></article>
+          <article class="card"><h3>4 · Verified / unverified</h3><div id="overview-verified-chart" class="chart"></div></article>
+        </div>
+        </div>
       </section>
 
-      <section class="charts">
-        <article class="card">
-          <h2>Phân bố rating</h2>
-          <div id="rating-chart" class="chart" aria-label="Biểu đồ phân bố rating"></div>
+      <section class="chapter" data-chapter="2" hidden>
+        <div class="slide-panel" data-slide-label="Phân tích sản phẩm">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 2</p>
+          <h2>Category Explorer</h2>
+          <p id="category-scope" class="muted">Ranking sản phẩm và word cloud dùng số liệu toàn kỳ.</p>
+        </header>
+        <div class="kpis">
+          <article class="card kpi"><span>Review</span><strong id="category-reviews">—</strong></article>
+          <article class="card kpi"><span>Sản phẩm đạt ngưỡng</span><strong id="category-products">—</strong></article>
+          <article class="card kpi"><span>Rating trung bình</span><strong id="category-rating">—</strong></article>
+          <article class="card kpi"><span>Positive rate · rating-based</span><strong id="category-positive">—</strong></article>
+          <article class="card kpi"><span>Negative rate · rating-based</span><strong id="category-negative">—</strong></article>
+        </div>
+        <div class="chart-grid">
+          <article class="card"><h3>5 · Treemap theo tên sản phẩm</h3><div id="category-treemap" class="chart"></div></article>
+          <article class="card"><h3>6 · Top 10 sản phẩm theo review</h3><div id="category-top-products" class="chart"></div></article>
+          <article class="card"><h3>7 · Rating mix theo category</h3><div id="category-rating-mix" class="chart"></div></article>
+          <article class="card"><h3>8 · Rating TB vs số review</h3><div id="category-scatter" class="chart"></div></article>
+          <article class="card"><h3>9 · Word cloud tên sản phẩm</h3><div id="word-cloud" class="word-cloud" aria-label="Word cloud sản phẩm"></div></article>
+          <article class="card"><h3>10 · Từ thường gặp trong review</h3><p class="muted">Top 100 token của review body, đã lọc stopword và token ngắn/số.</p><div id="category-text-cloud" class="word-cloud" aria-label="Từ phổ biến trong review body"></div></article>
+        </div>
+        </div>
+        <div class="slide-panel" data-slide-label="Review Explorer" hidden>
+          <header class="slide-heading">
+            <p class="chapter-number">CHƯƠNG 2 · REVIEW EXPLORER</p>
+            <h2>Reviews</h2>
+            <p class="muted">Dùng bộ lọc toàn cục; phân trang keyset theo ngày/review_id.</p>
+          </header>
+        <article class="card review-browser">
+          <div class="section-heading">
+            <div>
+              <h3>22 · Reviews</h3>
+              <p class="muted">Dùng bộ lọc toàn cục; phân trang keyset theo ngày/review_id.</p>
+            </div>
+            <div class="review-actions">
+              <button id="review-search" type="button">Tìm review</button>
+              <button id="review-export" type="button">Xuất CSV (tối đa 10.000)</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ngày</th><th>Sản phẩm</th><th>Sao</th><th>Headline</th><th>Review (trích đoạn)</th><th>Verified</th><th>Helpful</th><th>Review ID</th></tr></thead>
+              <tbody id="review-table-body"><tr><td colspan="8">Nhấn “Tìm review” để tải dữ liệu.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="review-more">
+            <span id="review-page-status" class="muted"></span>
+            <button id="review-load-more" type="button" disabled>Tải thêm</button>
+          </div>
         </article>
+        </div>
+      </section>
+
+      <section class="chapter" data-chapter="3" hidden>
+        <div class="slide-panel" data-slide-label="Product Explorer">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 3</p>
+          <h2>Product Explorer</h2>
+          <p>Seasonality theo review_date, không suy diễn ngày mua hay doanh số.</p>
+        </header>
+        <section class="product-search card">
+          <label for="product-query">Tìm product_id hoặc short_name</label>
+          <input id="product-query" type="search" autocomplete="off" placeholder="Nhập product_id hoặc tên rút gọn">
+          <div id="product-suggestions" class="suggestions" role="listbox"></div>
+          <p id="selected-product" class="muted">Chọn một sản phẩm từ gợi ý.</p>
+          <button id="view-product-reviews" type="button" disabled>Mở review đã lọc của sản phẩm</button>
+        </section>
+        <div class="kpis">
+          <article class="card kpi"><span>Tổng review</span><strong id="product-reviews">—</strong></article>
+          <article class="card kpi"><span>Rating trung bình</span><strong id="product-rating">—</strong></article>
+          <article class="card kpi"><span>Positive rate · rating-based</span><strong id="product-positive">—</strong></article>
+          <article class="card kpi"><span>Negative rate · rating-based</span><strong id="product-negative">—</strong></article>
+          <article class="card kpi"><span>Review đầu / cuối</span><strong id="product-dates">—</strong></article>
+          <article class="card kpi"><span>Tháng đỉnh</span><strong id="product-peak">—</strong></article>
+        </div>
+        <div class="chart-grid">
+          <article class="card"><h3>11 · Review theo tháng 1–12</h3><div id="product-seasonality" class="chart"></div></article>
+          <article class="card"><h3>12 · Rating trung bình theo tháng</h3><div id="product-rating-seasonality" class="chart"></div></article>
+          <article class="card"><h3>13 · Stacked rating theo tháng</h3><div id="product-rating-stacked" class="chart"></div></article>
+          <article class="card"><h3>15 · Heatmap tháng × năm</h3><div id="product-heatmap" class="chart"></div></article>
+          <article class="card"><h3>17 · Từ phổ biến trong category</h3><p class="muted">Top 100 từ review body của category đang chọn.</p><div id="product-text-cloud" class="word-cloud" aria-label="Từ phổ biến trong category"></div></article>
+        </div>
+        </div>
+        <div class="slide-panel" data-slide-label="Review Timeline" hidden>
+          <header class="slide-heading">
+            <p class="chapter-number">CHƯƠNG 3 · REVIEW TIMELINE</p>
+            <h2>Review hữu ích nhất</h2>
+            <p class="muted">Tối đa 10 review đã được xếp hạng theo helpful_votes.</p>
+          </header>
         <article class="card">
-          <h2>Xu hướng review theo tháng</h2>
-          <div id="trend-chart" class="chart" aria-label="Biểu đồ xu hướng theo tháng"></div>
+          <h3>16 · Timeline review hữu ích nhất</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ngày</th><th>Headline</th><th>Rating</th><th>Helpful / total</th><th>Verified</th></tr></thead>
+              <tbody id="feedback-body"><tr><td colspan="5">Chưa chọn sản phẩm.</td></tr></tbody>
+            </table>
+          </div>
         </article>
-      </section>
-
-      <section class="card">
-        <div class="section-heading">
-          <div>
-            <h2>Top sản phẩm</h2>
-            <p class="muted">Dùng thống kê Gold toàn kỳ; ngưỡng tối thiểu giúp giảm nhiễu.</p>
-          </div>
-          <span id="product-count" class="muted"></span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th><button class="sort" data-sort="short_name">Sản phẩm</button></th>
-                <th><button class="sort" data-sort="review_count">Số review</button></th>
-                <th><button class="sort" data-sort="avg_rating">Rating</button></th>
-                <th>Verified</th>
-                <th>Ngày review đầu</th>
-                <th>Ngày review cuối</th>
-              </tr>
-            </thead>
-            <tbody id="products-body"></tbody>
-          </table>
         </div>
       </section>
 
-      <section class="card">
-        <div class="section-heading">
-          <div>
-            <h2>Reviews của sản phẩm</h2>
-            <p id="review-product" class="muted">Chọn một sản phẩm ở bảng trên.</p>
-          </div>
-          <div class="pagination">
-            <button id="previous-page" type="button" disabled>Trước</button>
-            <span id="page-label">Trang —</span>
-            <button id="next-page" type="button" disabled>Tiếp</button>
-          </div>
+      <section class="chapter" data-chapter="4" hidden>
+        <div class="slide-panel" data-slide-label="Sentiment proxy">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 4</p>
+          <h2>Sentiment · khung chờ NLP</h2>
+          <p>Chart proxy được gắn nhãn “rating-based, không phải NLP”.</p>
+        </header>
+        <article class="card">
+          <h3>14 · Sentiment proxy — rating-based, không phải NLP</h3>
+          <p class="muted">Positive: 4–5 sao · Neutral: 3 sao · Negative: 1–2 sao.</p>
+          <div id="proxy-distribution" class="chart"></div>
+        </article>
+        <div class="placeholder-grid">
+          <article class="card nlp-placeholder"><h3>18 · Aspect summary</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>19 · Aspect frequency</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>20 · Aspect sentiment</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>21 · Sentiment trends</h3><p>Cần chạy NLP</p></article>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Ngày</th><th>Rating</th><th>Headline</th><th>Review</th><th>Helpful</th><th>Verified</th></tr>
-            </thead>
-            <tbody id="reviews-body"></tbody>
-          </table>
         </div>
       </section>
 
-      <footer id="footer" class="footer">Nguồn: Gold Parquet</footer>
+      <section class="chapter" data-chapter="5" hidden>
+        <div class="slide-panel" data-slide-label="Topics proxy">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 5</p>
+          <h2>Chủ đề và cảm xúc · khung chờ NLP</h2>
+          <p>Chart NLP chưa có model hoặc dữ liệu; chart 24 chỉ là proxy rating.</p>
+        </header>
+        <article class="card">
+          <h3>24 · Sentiment proxy theo thời gian — rating-based, không phải NLP</h3>
+          <p class="muted">Nhóm sao được dùng thay nhãn cảm xúc; không suy luận cảm xúc từ nội dung.</p>
+          <div id="proxy-monthly" class="chart"></div>
+        </article>
+        <div class="placeholder-grid">
+          <article class="card nlp-placeholder"><h3>23 · Topic groups</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>25 · Topic summary</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>26 · Topic trends</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>27 · Topic sentiment</h3><p>Cần chạy NLP</p></article>
+          <article class="card nlp-placeholder"><h3>28 · Topic examples</h3><p>Cần chạy NLP</p></article>
+        </div>
+        </div>
+      </section>
+
+      <section class="chapter" data-chapter="6" hidden>
+        <div class="slide-panel" data-slide-label="Chất lượng review">
+        <header class="chapter-heading">
+          <p class="chapter-number">CHƯƠNG 6</p>
+          <h2>Chất lượng và mức hữu ích</h2>
+          <p>Helpfulness rate = SUM(helpful_votes) / SUM(total_votes); mẫu số 0 được hiển thị là chưa xác định.</p>
+        </header>
+        <div class="kpis">
+          <article class="card kpi"><span>Helpfulness rate</span><strong id="quality-helpfulness">—</strong></article>
+          <article class="card kpi"><span>Helpful votes</span><strong id="quality-helpful-votes">—</strong></article>
+          <article class="card kpi"><span>Total votes</span><strong id="quality-total-votes">—</strong></article>
+        </div>
+        <div class="chart-grid">
+          <article class="card"><h3>29 · Histogram helpful_votes</h3><div id="quality-histogram" class="chart"></div></article>
+          <article class="card"><h3>30 · Helpfulness rate theo thời gian</h3><div id="quality-rate" class="chart"></div></article>
+          <article class="card"><h3>31 · Rating theo verified</h3><div id="quality-verified" class="chart"></div></article>
+          <article class="card"><h3>32 · Vine và non-Vine</h3><div id="quality-vine" class="chart"></div></article>
+        </div>
+        </div>
+      </section>
+
+      <footer id="footer" class="footer">Nguồn: Gold analytical marts · chưa tải snapshot.</footer>
     </main>
-    <script src="/static/dashboard.js" defer></script>
   </body>
 </html>
