@@ -42,6 +42,10 @@ def _nlp_features_path() -> Path:
     return gold_data_path() / "nlp_features"
 
 
+def _marts_path() -> Path:
+    return gold_data_path() / "marts"
+
+
 def _query_timeout() -> float:
     timeout = float(os.getenv("WEB_QUERY_TIMEOUT_SECONDS", "8"))
     if not 0.1 <= timeout <= 120:
@@ -464,7 +468,7 @@ def get_reviews(
 
 
 def gold_updated_at() -> str | None:
-    roots = (_dashboard_parts_path(), _nlp_features_path())
+    roots = (_dashboard_parts_path(), _nlp_features_path(), _marts_path())
     paths = (path for root in roots if root.is_dir() for path in root.rglob("*.parquet"))
     latest_mtime = max((path.stat().st_mtime for path in paths), default=None)
     if latest_mtime is None:

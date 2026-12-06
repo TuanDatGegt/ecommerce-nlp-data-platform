@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import os
 import re
 import threading
@@ -12,11 +14,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from configs import settings
+from pipeline.gold.config import WORD_CLOUD_TOP_K
 from web.backend import db
+from web.backend import book_db
 
 
 DEFAULT_PAGE_SIZE = int(os.getenv("WEB_REVIEWS_PAGE_SIZE", "20"))
@@ -73,11 +77,33 @@ def _validate_months(
     return start_month, end_month
 
 
+def _validate_dates(
+    start_date: str | None,
+    end_date: str | None,
+) -> tuple[str | None, str | None]:
+    for label, value in (("start_date", start_date), ("end_date", end_date)):
+        if value is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise HTTPException(422, f"{label} must use YYYY-MM-DD")
+        if value is not None:
+            try:
+                time.strptime(value, "%Y-%m-%d")
+            except ValueError as exc:
+                raise HTTPException(422, f"{label} must be a valid calendar date") from exc
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise HTTPException(422, "start_date must not be after end_date")
+    return start_date, end_date
+
+
 def _ensure_category(category: str) -> None:
     try:
         db.validate_category(category)
     except db.UnknownCategoryError as exc:
         raise HTTPException(404, "Unknown category") from exc
+
+
+def _ensure_book_category(category: str) -> None:
+    if category not in book_db.list_categories():
+        raise HTTPException(404, "Unknown category")
 
 
 @app.exception_handler(db.QueryTimeoutError)
@@ -226,6 +252,458 @@ def reviews(
             page_size,
             start_month,
             end_month,
+        ),
+    )
+
+
+@app.get("/book/health")
+def book_health() -> dict[str, Any]:
+    categories = book_db.list_categories()
+    overview = book_db._mart_glob("mart_overview", partitioned=False)
+    if not Path(overview).is_file():
+        raise HTTPException(503, "Analytical overview mart is unavailable")
+    return {
+        "status": "ok",
+        "marts_available": True,
+        "categories": len(categories),
+        "gold_updated_at": db.gold_updated_at(),
+    }
+
+
+@app.get("/book/categories")
+def book_categories() -> dict[str, Any]:
+    data = _cached(_cache_key("book-categories"), book_db.get_overview)
+    items = data["categories"]
+    return {"items": items, "count": len(items)}
+
+
+@app.get("/book/overview")
+def book_overview(
+    start_month: str | None = None,
+    end_month: str | None = None,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    verified: bool | None = None,
+    vine: bool | None = None,
+) -> dict[str, Any]:
+    start_month, end_month = _validate_months(start_month, end_month)
+    start_date, end_date = _validate_dates(start_date, end_date)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    advanced_filters = (
+        product_id,
+        start_date,
+        end_date,
+        year,
+        month,
+        rating,
+        verified,
+        vine,
+    )
+    if any(value is not None for value in advanced_filters):
+        return _cached(
+            _cache_key(
+                "book-overview-filtered",
+                *advanced_filters,
+                start_month,
+                end_month,
+            ),
+            lambda: book_db.get_filtered_overview(
+                product_id=product_id,
+                start_date=start_date,
+                end_date=end_date,
+                year=year,
+                month=month,
+                rating=rating,
+                verified_purchase=verified,
+                vine=vine,
+                start_month=start_month,
+                end_month=end_month,
+            ),
+        )
+    return _cached(
+        _cache_key("book-overview", start_month, end_month),
+        lambda: book_db.get_overview(start_month, end_month),
+    )
+
+
+@app.get("/book/category-explorer")
+def book_category_explorer(
+    category: str,
+    min_reviews: int = Query(TOP_PRODUCTS_MIN_REVIEWS, ge=1, le=1_000_000),
+    start_month: str | None = None,
+    end_month: str | None = None,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    verified: bool | None = None,
+    vine: bool | None = None,
+) -> dict[str, Any]:
+    start_month, end_month = _validate_months(start_month, end_month)
+    start_date, end_date = _validate_dates(start_date, end_date)
+    _ensure_book_category(category)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    return _cached(
+        _cache_key(
+            "book-category",
+            category,
+            min_reviews,
+            start_month,
+            end_month,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+        ),
+        lambda: book_db.get_category_explorer(
+            category,
+            min_reviews,
+            start_month,
+            end_month,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+        ),
+    )
+
+
+@app.get("/book/products/search")
+def book_product_search(
+    category: str,
+    q: str = Query(..., min_length=1, max_length=100),
+    limit: int = Query(12, ge=1, le=20),
+) -> dict[str, Any]:
+    _ensure_book_category(category)
+    if not q.strip():
+        raise HTTPException(422, "q must not be blank")
+    items = _cached(
+        _cache_key("book-product-search", category, q.strip().lower(), limit),
+        lambda: book_db.search_products(category, q, limit),
+    )
+    return {"category": category, "items": items, "count": len(items)}
+
+
+@app.get("/book/word-cloud")
+def book_word_cloud(
+    category: str,
+    limit: int = Query(WORD_CLOUD_TOP_K, ge=1, le=WORD_CLOUD_TOP_K),
+) -> dict[str, Any]:
+    _ensure_book_category(category)
+    items = _cached(
+        _cache_key("book-word-cloud", category, limit),
+        lambda: book_db.get_category_word_cloud(category, limit),
+    )
+    return {
+        "category": category,
+        "weight": "token_count",
+        "top_k": WORD_CLOUD_TOP_K,
+        "items": items,
+    }
+
+
+@app.get("/book/reviews")
+def book_reviews(
+    category: str,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    start_month: str | None = None,
+    end_month: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    verified: bool | None = None,
+    vine: bool | None = None,
+    cursor: str | None = Query(default=None, max_length=512),
+    page_size: int = Query(50, ge=1, le=100),
+) -> dict[str, Any]:
+    start_date, end_date = _validate_dates(start_date, end_date)
+    start_month, end_month = _validate_months(start_month, end_month)
+    _ensure_book_category(category)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    try:
+        return _cached(
+            _cache_key(
+                "book-reviews",
+                category,
+                product_id,
+                rating,
+                start_date,
+                end_date,
+                start_month,
+                end_month,
+                year,
+                month,
+                verified,
+                vine,
+                cursor,
+                page_size,
+            ),
+            lambda: book_db.get_reviews_page(
+                category,
+                product_id,
+                rating,
+                start_date,
+                end_date,
+                cursor,
+                page_size,
+                year=year,
+                month=month,
+                verified_purchase=verified,
+                vine=vine,
+                start_month=start_month,
+                end_month=end_month,
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/book/reviews.csv")
+def book_reviews_export(
+    category: str,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    start_month: str | None = None,
+    end_month: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    verified: bool | None = None,
+    vine: bool | None = None,
+    limit: int = Query(10_000, ge=1, le=10_000),
+) -> StreamingResponse:
+    start_date, end_date = _validate_dates(start_date, end_date)
+    start_month, end_month = _validate_months(start_month, end_month)
+    _ensure_book_category(category)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    try:
+        result = book_db.get_reviews_page(
+            category,
+            product_id,
+            rating,
+            start_date,
+            end_date,
+            page_size=limit,
+            year=year,
+            month=month,
+            verified_purchase=verified,
+            vine=vine,
+            start_month=start_month,
+            end_month=end_month,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    output = io.StringIO(newline="")
+    columns = [
+        "review_id",
+        "review_date",
+        "product_id",
+        "short_name",
+        "product_title",
+        "star_rating",
+        "review_headline",
+        "body_excerpt",
+        "verified_purchase",
+        "helpful_votes",
+    ]
+    writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(result["items"])
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="filtered-reviews.csv"',
+            "X-Export-Limit": str(limit),
+            "X-Export-Truncated": str(result["has_more"]).lower(),
+        },
+    )
+
+
+@app.get("/book/rating-proxy")
+def book_rating_proxy(
+    category: str,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    start_month: str | None = None,
+    end_month: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    verified: bool | None = None,
+    vine: bool | None = None,
+) -> dict[str, Any]:
+    start_date, end_date = _validate_dates(start_date, end_date)
+    start_month, end_month = _validate_months(start_month, end_month)
+    _ensure_book_category(category)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    return _cached(
+        _cache_key(
+            "book-rating-proxy",
+            category,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+            start_month,
+            end_month,
+        ),
+        lambda: book_db.get_rating_proxy(
+            category,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+            start_month,
+            end_month,
+        ),
+    )
+
+
+@app.get("/book/product")
+def book_product(
+    category: str,
+    product_id: str = Query(..., min_length=1, max_length=128),
+    start_month: str | None = None,
+    end_month: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    verified: bool | None = None,
+    vine: bool | None = None,
+) -> dict[str, Any]:
+    start_month, end_month = _validate_months(start_month, end_month)
+    start_date, end_date = _validate_dates(start_date, end_date)
+    _ensure_book_category(category)
+    product_id = product_id.strip()
+    if not product_id:
+        raise HTTPException(422, "product_id must not be blank")
+    try:
+        return _cached(
+            _cache_key(
+                "book-product",
+                category,
+                product_id,
+                start_month,
+                end_month,
+                start_date,
+                end_date,
+                year,
+                month,
+                rating,
+                verified,
+                vine,
+            ),
+            lambda: book_db.get_product_analytics(
+                category,
+                product_id,
+                start_month,
+                end_month,
+                start_date,
+                end_date,
+                year,
+                month,
+                rating,
+                verified,
+                vine,
+            ),
+        )
+    except db.UnknownCategoryError as exc:
+        raise HTTPException(404, "Unknown product or category") from exc
+
+
+@app.get("/book/quality")
+def book_quality(
+    category: str,
+    start_month: str | None = None,
+    end_month: str | None = None,
+    product_id: str | None = Query(default=None, min_length=1, max_length=128),
+    start_date: str | None = None,
+    end_date: str | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    rating: int | None = Query(default=None, ge=1, le=5),
+    verified: bool | None = None,
+    vine: bool | None = None,
+) -> dict[str, Any]:
+    start_month, end_month = _validate_months(start_month, end_month)
+    start_date, end_date = _validate_dates(start_date, end_date)
+    _ensure_book_category(category)
+    if product_id is not None:
+        product_id = product_id.strip()
+        if not product_id:
+            raise HTTPException(422, "product_id must not be blank")
+    return _cached(
+        _cache_key(
+            "book-quality",
+            category,
+            start_month,
+            end_month,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+        ),
+        lambda: book_db.get_review_quality(
+            category,
+            start_month,
+            end_month,
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
         ),
     )
 
