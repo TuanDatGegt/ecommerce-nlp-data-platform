@@ -1,10 +1,10 @@
+## pipeline/gold/product_name.py
 """Deterministic short product names for Gold analytics."""
 
 from __future__ import annotations
 
 import html
 import re
-
 
 NOISE_TERMS: tuple[str, ...] = (
     "premium",
@@ -53,8 +53,7 @@ _NOISE_RE = re.compile(
 _KIND_RE = re.compile(
     r"(?<!\w)(?:"
     + "|".join(
-        re.escape(term)
-        for term in sorted(PRODUCT_KIND_TERMS, key=len, reverse=True)
+        re.escape(term) for term in sorted(PRODUCT_KIND_TERMS, key=len, reverse=True)
     )
     + r")(?!\w)",
     re.IGNORECASE,

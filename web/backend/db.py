@@ -1,3 +1,4 @@
+## web/backend/db.py
 """Read-only queries over the existing Gold Parquet parts."""
 
 from __future__ import annotations
@@ -117,7 +118,9 @@ def list_categories() -> list[str]:
         directory.name.removeprefix("category=")
         for directory in parts_path.glob("category=*")
         if directory.is_dir()
-        and (directory / f"cat_month_{directory.name.removeprefix('category=')}.parquet").is_file()
+        and (
+            directory / f"cat_month_{directory.name.removeprefix('category=')}.parquet"
+        ).is_file()
     )
     if not categories:
         raise DataUnavailableError("No Gold category summary parts are available")
@@ -134,9 +137,13 @@ def validate_category(category: str) -> str:
 
 def _category_part(category: str, part: str) -> Path:
     validate_category(category)
-    path = _dashboard_parts_path() / f"category={category}" / f"{part}_{category}.parquet"
+    path = (
+        _dashboard_parts_path() / f"category={category}" / f"{part}_{category}.parquet"
+    )
     if not path.is_file():
-        raise DataUnavailableError(f"Gold {part} part not found for category {category}")
+        raise DataUnavailableError(
+            f"Gold {part} part not found for category {category}"
+        )
     return path
 
 
@@ -402,7 +409,9 @@ def _review_parts(category: str | None) -> str:
     validate_category(category)
     category_path = base / f"category={category}"
     if not any(category_path.glob("part*.parquet")):
-        raise DataUnavailableError(f"Gold NLP review parts not found for category {category}")
+        raise DataUnavailableError(
+            f"Gold NLP review parts not found for category {category}"
+        )
     return str(category_path / "part*.parquet")
 
 
@@ -469,8 +478,12 @@ def get_reviews(
 
 def gold_updated_at() -> str | None:
     roots = (_dashboard_parts_path(), _nlp_features_path(), _marts_path())
-    paths = (path for root in roots if root.is_dir() for path in root.rglob("*.parquet"))
+    paths = (
+        path for root in roots if root.is_dir() for path in root.rglob("*.parquet")
+    )
     latest_mtime = max((path.stat().st_mtime for path in paths), default=None)
     if latest_mtime is None:
         return None
-    return datetime.fromtimestamp(latest_mtime).astimezone().isoformat(timespec="seconds")
+    return (
+        datetime.fromtimestamp(latest_mtime).astimezone().isoformat(timespec="seconds")
+    )

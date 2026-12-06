@@ -1,3 +1,4 @@
+## web/backend/book_db.py
 """Read-only queries over the precomputed analytical marts."""
 
 from __future__ import annotations
@@ -61,7 +62,9 @@ def list_categories() -> list[str]:
         if directory.is_dir() and any(directory.glob("part*.parquet"))
     )
     if not categories:
-        raise db.DataUnavailableError("No analytical product summary parts are available")
+        raise db.DataUnavailableError(
+            "No analytical product summary parts are available"
+        )
     return categories
 
 
@@ -127,7 +130,9 @@ def _proxy_filters(
 
 
 def _rating_values(row: dict[str, Any]) -> dict[str, int]:
-    return {f"star{rating}": int(row.get(f"star{rating}") or 0) for rating in range(1, 6)}
+    return {
+        f"star{rating}": int(row.get(f"star{rating}") or 0) for rating in range(1, 6)
+    }
 
 
 def _summary_values(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -144,8 +149,7 @@ def _summary_values(rows: list[dict[str, Any]]) -> dict[str, Any]:
     rating_count = totals["rating_count"]
     review_count = totals["review_count"]
     totals["avg_rating"] = (
-        sum(rating * totals[f"star{rating}"] for rating in range(1, 6))
-        / rating_count
+        sum(rating * totals[f"star{rating}"] for rating in range(1, 6)) / rating_count
         if rating_count
         else None
     )
@@ -252,7 +256,10 @@ def get_overview(
                 "verified_count": int(row["verified_count"] or 0),
                 "unverified_count": int(row["unverified_count"] or 0),
                 "avg_rating": (
-                    sum(rating * int(row[f"star{rating}"] or 0) for rating in range(1, 6))
+                    sum(
+                        rating * int(row[f"star{rating}"] or 0)
+                        for rating in range(1, 6)
+                    )
                     / int(row["rating_count"])
                     if row["rating_count"]
                     else None
@@ -343,10 +350,15 @@ def get_filtered_overview(
     monthly = [
         row
         for row in rows
-        if row["year_group"] == 0 and row["year"] is not None and row["month"] is not None
+        if row["year_group"] == 0
+        and row["year"] is not None
+        and row["month"] is not None
     ]
-    ratings = {int(row["star_rating"]): int(row["review_count"] or 0) for row in rows
-               if row["rating_group"] == 0 and row["star_rating"] is not None}
+    ratings = {
+        int(row["star_rating"]): int(row["review_count"] or 0)
+        for row in rows
+        if row["rating_group"] == 0 and row["star_rating"] is not None
+    }
     verified_counts = {
         bool(row["verified_purchase"]): int(row["review_count"] or 0)
         for row in rows
@@ -358,8 +370,7 @@ def get_filtered_overview(
     category_data = []
     for row in categories:
         row_ratings = {
-            f"star{value}": int(row.get(f"star{value}") or 0)
-            for value in range(1, 6)
+            f"star{value}": int(row.get(f"star{value}") or 0) for value in range(1, 6)
         }
         row_rating_count = int(row["rating_count"] or 0)
         category_data.append(
@@ -409,7 +420,9 @@ def get_filtered_overview(
                 "rating": value,
                 "review_count": ratings.get(value, 0),
                 "percentage": (
-                    100.0 * ratings.get(value, 0) / rating_count if rating_count else 0.0
+                    100.0 * ratings.get(value, 0) / rating_count
+                    if rating_count
+                    else 0.0
                 ),
             }
             for value in range(1, 6)
@@ -523,28 +536,34 @@ def get_category_explorer(
         product.pop("product_count")
     top_products = products[:10]
     names_path = _optional_category_path("mart_product_names", category)
-    word_cloud = db._query(
-        """
+    word_cloud = (
+        db._query(
+            """
         SELECT short_name, review_count AS weight, product_count
         FROM read_parquet(?, hive_partitioning = false)
         WHERE category = ?
         ORDER BY weight DESC, short_name
         LIMIT 100
         """,
-        [names_path, category],
-    ) if names_path else []
-    product_tokens_path = _optional_category_path(
-        "mart_product_name_terms", category
+            [names_path, category],
+        )
+        if names_path
+        else []
     )
-    product_name_tokens = db._query(
-        """
+    product_tokens_path = _optional_category_path("mart_product_name_terms", category)
+    product_name_tokens = (
+        db._query(
+            """
         SELECT token AS word, weight
         FROM read_parquet(?, hive_partitioning = false)
         ORDER BY weight DESC, token
         LIMIT 300
         """,
-        [product_tokens_path],
-    ) if product_tokens_path else []
+            [product_tokens_path],
+        )
+        if product_tokens_path
+        else []
+    )
     return {
         "category": category,
         "summary": {
@@ -556,8 +575,7 @@ def get_category_explorer(
         "word_cloud": word_cloud,
         "word_cloud_tokens": product_name_tokens,
         "rating_counts": {
-            f"star{rating}": category_summary[f"star{rating}"]
-            for rating in range(1, 6)
+            f"star{rating}": category_summary[f"star{rating}"] for rating in range(1, 6)
         },
         "filters": {"start_month": start_month, "end_month": end_month},
         "product_metrics_scope": "all_time",
@@ -665,18 +683,20 @@ def _get_filtered_category_explorer(
         """,
         [filter_parameters[0], str(product_path), *filter_parameters[1:]],
     )
-    product_tokens_path = _optional_category_path(
-        "mart_product_name_terms", category
-    )
-    product_name_tokens = db._query(
-        """
+    product_tokens_path = _optional_category_path("mart_product_name_terms", category)
+    product_name_tokens = (
+        db._query(
+            """
         SELECT token AS word, weight
         FROM read_parquet(?, hive_partitioning = false)
         ORDER BY weight DESC, token
         LIMIT 300
         """,
-        [product_tokens_path],
-    ) if product_tokens_path else []
+            [product_tokens_path],
+        )
+        if product_tokens_path
+        else []
+    )
     return {
         "category": category,
         "summary": {
@@ -978,10 +998,14 @@ def _get_filtered_product_analytics(
             feedback_conditions.append(condition)
             feedback_parameters.append(value)
     if start_month is not None:
-        feedback_conditions.append("(YEAR(review_date) * 100 + MONTH(review_date)) >= ?")
+        feedback_conditions.append(
+            "(YEAR(review_date) * 100 + MONTH(review_date)) >= ?"
+        )
         feedback_parameters.append(int(start_month.replace("-", "")))
     if end_month is not None:
-        feedback_conditions.append("(YEAR(review_date) * 100 + MONTH(review_date)) <= ?")
+        feedback_conditions.append(
+            "(YEAR(review_date) * 100 + MONTH(review_date)) <= ?"
+        )
         feedback_parameters.append(int(end_month.replace("-", "")))
     feedback = db._query(
         f"""
@@ -1011,7 +1035,10 @@ def _get_filtered_product_analytics(
             "first_review_date": first_date.isoformat() if first_date else None,
             "last_review_date": last_date.isoformat() if last_date else None,
             "peak_month": (
-                min(by_month, key=lambda value: (-by_month[value]["review_count"], value))
+                min(
+                    by_month,
+                    key=lambda value: (-by_month[value]["review_count"], value),
+                )
                 if by_month
                 else None
             ),
@@ -1134,16 +1161,23 @@ def get_review_quality(
         for row in rows
         if row["metric"] == "helpful_histogram"
     ]
-    bin_order = {"0": 0, "1": 1, "2-5": 2, "6-10": 3, "11-20": 4, "21+": 5, "missing": 6}
+    bin_order = {
+        "0": 0,
+        "1": 1,
+        "2-5": 2,
+        "6-10": 3,
+        "11-20": 4,
+        "21+": 5,
+        "missing": 6,
+    }
     histogram.sort(key=lambda row: bin_order.get(row["bucket"], 99))
     helpfulness = next(
         (row for row in rows if row["metric"] == "helpfulness_rate"), None
     )
     helpfulness_rate = None
     if helpfulness and helpfulness["total_votes_sum"]:
-        helpfulness_rate = (
-            int(helpfulness["helpful_votes_sum"] or 0)
-            / int(helpfulness["total_votes_sum"])
+        helpfulness_rate = int(helpfulness["helpful_votes_sum"] or 0) / int(
+            helpfulness["total_votes_sum"]
         )
 
     def rating_groups(metric: str) -> list[dict[str, Any]]:
@@ -1165,12 +1199,12 @@ def get_review_quality(
         "category": category,
         "helpful_histogram": histogram,
         "helpfulness": {
-            "helpful_votes_sum": int(helpfulness["helpful_votes_sum"] or 0)
-            if helpfulness
-            else 0,
-            "total_votes_sum": int(helpfulness["total_votes_sum"] or 0)
-            if helpfulness
-            else 0,
+            "helpful_votes_sum": (
+                int(helpfulness["helpful_votes_sum"] or 0) if helpfulness else 0
+            ),
+            "total_votes_sum": (
+                int(helpfulness["total_votes_sum"] or 0) if helpfulness else 0
+            ),
             "rate": helpfulness_rate,
         },
         "helpfulness_trend": [
@@ -1269,16 +1303,22 @@ def _get_filtered_review_quality(
     trends = [
         row
         for row in rows
-        if row["year_group"] == 0 and row["year"] is not None and row["month"] is not None
+        if row["year_group"] == 0
+        and row["year"] is not None
+        and row["month"] is not None
     ]
 
     def groups(group_name: str) -> list[dict[str, Any]]:
-        grouping_key = "verified_group" if group_name == "verified_rating" else "vine_group"
-        dimension_key = "verified_purchase" if group_name == "verified_rating" else "vine"
+        grouping_key = (
+            "verified_group" if group_name == "verified_rating" else "vine_group"
+        )
+        dimension_key = (
+            "verified_purchase" if group_name == "verified_rating" else "vine"
+        )
         label = (
-            lambda value: "verified" if value else "unverified"
-        ) if group_name == "verified_rating" else (
-            lambda value: "vine" if value else "non_vine"
+            (lambda value: "verified" if value else "unverified")
+            if group_name == "verified_rating"
+            else (lambda value: "vine" if value else "non_vine")
         )
         return [
             {
@@ -1352,9 +1392,13 @@ def encode_review_cursor(review_date: Any, review_id: str) -> str:
         "review_date": review_date.isoformat() if review_date else None,
         "review_id": review_id,
     }
-    return base64.urlsafe_b64encode(
-        json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    ).decode("ascii").rstrip("=")
+    return (
+        base64.urlsafe_b64encode(
+            json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        )
+        .decode("ascii")
+        .rstrip("=")
+    )
 
 
 def decode_review_cursor(cursor: str) -> tuple[str | None, str]:
@@ -1374,12 +1418,22 @@ def decode_review_cursor(cursor: str) -> tuple[str | None, str]:
             or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", review_date)
         ):
             raise ValueError("Invalid cursor date")
-        if review_date is not None and date.fromisoformat(review_date).isoformat() != review_date:
+        if (
+            review_date is not None
+            and date.fromisoformat(review_date).isoformat() != review_date
+        ):
             raise ValueError("Invalid cursor date")
         if not isinstance(review_id, str) or not review_id:
             raise ValueError("Invalid cursor review_id")
         return review_date, review_id
-    except (UnicodeError, ValueError, TypeError, KeyError, json.JSONDecodeError, binascii.Error) as exc:
+    except (
+        UnicodeError,
+        ValueError,
+        TypeError,
+        KeyError,
+        json.JSONDecodeError,
+        binascii.Error,
+    ) as exc:
         raise ValueError("cursor is invalid") from exc
 
 
@@ -1445,9 +1499,7 @@ def get_reviews_page(
     if decoded_cursor:
         cursor_date, cursor_id = decoded_cursor
         if cursor_date is None:
-            conditions.append(
-                "review_date IS NULL AND COALESCE(review_id, '') > ?"
-            )
+            conditions.append("review_date IS NULL AND COALESCE(review_id, '') > ?")
             parameters.append(cursor_id)
         else:
             conditions.append(
@@ -1581,4 +1633,3 @@ def get_rating_proxy(
             "end_month": end_month,
         },
     }
-

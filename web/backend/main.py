@@ -1,3 +1,4 @@
+## web/backend/main.py
 """FastAPI endpoints for the Gold Parquet dashboard."""
 
 from __future__ import annotations
@@ -22,7 +23,6 @@ from pipeline.gold.config import WORD_CLOUD_TOP_K
 from web.backend import db
 from web.backend import book_db
 
-
 DEFAULT_PAGE_SIZE = int(os.getenv("WEB_REVIEWS_PAGE_SIZE", "20"))
 MAX_PAGE_SIZE = int(os.getenv("WEB_REVIEWS_MAX_PAGE_SIZE", "100"))
 TOP_PRODUCTS_MIN_REVIEWS = int(os.getenv("WEB_TOP_PRODUCTS_MIN_REVIEWS", "10"))
@@ -30,7 +30,9 @@ CACHE_TTL_SECONDS = int(os.getenv("WEB_CACHE_TTL_SECONDS", "60"))
 CACHE_MAX_ENTRIES = 256
 
 if not 1 <= DEFAULT_PAGE_SIZE <= MAX_PAGE_SIZE <= 500:
-    raise RuntimeError("Review page size settings must satisfy 1 <= default <= max <= 500")
+    raise RuntimeError(
+        "Review page size settings must satisfy 1 <= default <= max <= 500"
+    )
 if TOP_PRODUCTS_MIN_REVIEWS < 1:
     raise RuntimeError("WEB_TOP_PRODUCTS_MIN_REVIEWS must be at least 1")
 if not 1 <= CACHE_TTL_SECONDS <= 3600:
@@ -88,7 +90,9 @@ def _validate_dates(
             try:
                 time.strptime(value, "%Y-%m-%d")
             except ValueError as exc:
-                raise HTTPException(422, f"{label} must be a valid calendar date") from exc
+                raise HTTPException(
+                    422, f"{label} must be a valid calendar date"
+                ) from exc
     if start_date is not None and end_date is not None and start_date > end_date:
         raise HTTPException(422, "start_date must not be after end_date")
     return start_date, end_date
@@ -107,7 +111,9 @@ def _ensure_book_category(category: str) -> None:
 
 
 @app.exception_handler(db.QueryTimeoutError)
-async def query_timeout_handler(_request: Any, _exc: db.QueryTimeoutError) -> JSONResponse:
+async def query_timeout_handler(
+    _request: Any, _exc: db.QueryTimeoutError
+) -> JSONResponse:
     return JSONResponse(
         status_code=504,
         content={"detail": "Gold query exceeded its time limit"},
@@ -115,7 +121,9 @@ async def query_timeout_handler(_request: Any, _exc: db.QueryTimeoutError) -> JS
 
 
 @app.exception_handler(db.DataUnavailableError)
-async def data_unavailable_handler(_request: Any, exc: db.DataUnavailableError) -> JSONResponse:
+async def data_unavailable_handler(
+    _request: Any, exc: db.DataUnavailableError
+) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 

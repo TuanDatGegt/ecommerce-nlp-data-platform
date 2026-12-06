@@ -1,3 +1,4 @@
+## script/load_gold_to_postgres.py
 """
 script/load_gold_to_postgres.py
 

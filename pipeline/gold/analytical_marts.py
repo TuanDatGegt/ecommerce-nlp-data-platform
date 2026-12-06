@@ -1,3 +1,4 @@
+## pipeline/gold/analytical_marts.py
 """Build deterministic, query-ready analytical marts from Silver Parquet."""
 
 from __future__ import annotations
@@ -23,11 +24,8 @@ from pipeline.gold.config import (
 _BUCKET_TARGET_ROWS = 1_000_000
 _OPTIONAL_MART_MARKER = ".enabled"
 
-_MEMORY_SIZE_RE = re.compile(
-    r"\d+(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE
-)
-ENGLISH_STOP_WORDS = frozenset(
-    """
+_MEMORY_SIZE_RE = re.compile(r"\d+(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE)
+ENGLISH_STOP_WORDS = frozenset("""
     a about above after again against all am an and any are arent as at be because
     been before being below between both but by can cannot could couldnt did didnt
     do does doesnt doing dont down during each few for from further had hadnt has
@@ -40,8 +38,7 @@ ENGLISH_STOP_WORDS = frozenset(
     under until up very was wasnt we wed well were weve were werent what whats
     when whens where wheres which while who whos whom why whys with wont would
     wouldnt you youd youll youre youve your yours yourself yourselves
-    """.split()
-)
+    """.split())
 
 
 def _quote_path(path: Path) -> str:
@@ -117,7 +114,9 @@ def _category_paths(
             )
         categories.append((category, silver_category, dimension))
     if not categories:
-        raise FileNotFoundError(f"No Silver category Parquet parts found in {silver_root}")
+        raise FileNotFoundError(
+            f"No Silver category Parquet parts found in {silver_root}"
+        )
     return categories
 
 
@@ -246,7 +245,8 @@ def _build_category(
             ],
         )
 
-        review_detail_query = """
+        review_detail_query = (
+            """
             SELECT
                 TRY_CAST(s.review_id AS VARCHAR) AS review_id,
                 ?::VARCHAR AS category,
@@ -269,10 +269,12 @@ def _build_category(
             ) d
               ON s.product_id IS NOT DISTINCT FROM d.product_id
              AND d.category = ?
-        """ if with_review_detail else None
+        """
+            if with_review_detail
+            else None
+        )
 
-        con.execute(
-            """
+        con.execute("""
             CREATE TEMP TABLE product_monthly AS
             SELECT
                 category,
@@ -299,10 +301,8 @@ def _build_category(
                 MAX(review_date) AS last_review_date
             FROM mart_source
             GROUP BY category, product_id, product_title, short_name, year, month
-            """
-        )
-        con.execute(
-            """
+            """)
+        con.execute("""
             CREATE TEMP TABLE product_summary AS
             SELECT
                 category,
@@ -326,10 +326,8 @@ def _build_category(
                 MAX(last_review_date) AS last_review_date
             FROM product_monthly
             GROUP BY category, product_id, product_title, short_name
-            """
-        )
-        con.execute(
-            """
+            """)
+        con.execute("""
             CREATE TEMP TABLE category_analytics AS
             SELECT
                 category,
@@ -352,10 +350,8 @@ def _build_category(
                 MAX(last_review_date) AS last_review_date
             FROM product_monthly
             GROUP BY category, year, month
-            """
-        )
-        con.execute(
-            """
+            """)
+        con.execute("""
             CREATE TEMP TABLE rating_proxy AS
             SELECT
                 category,
@@ -388,10 +384,8 @@ def _build_category(
             GROUP BY
                 category, product_id, review_date, year, month, helpful_bucket,
                 star_rating, verified_purchase, vine
-            """
-        )
-        con.execute(
-            """
+            """)
+        con.execute("""
             CREATE TEMP TABLE review_quality AS
             SELECT
                 category, year, month, 'helpful_histogram' AS metric,
@@ -464,10 +458,8 @@ def _build_category(
                 FROM mart_source
             )
             GROUP BY category, year, month, vine
-            """
-        )
-        con.execute(
-            f"""
+            """)
+        con.execute(f"""
             CREATE TEMP TABLE product_feedback AS
             SELECT category, product_id, review_id, review_date,
                    review_headline, star_rating, helpful_votes, total_votes,
@@ -479,8 +471,7 @@ def _build_category(
                          review_date DESC NULLS LAST,
                          review_id ASC NULLS LAST
             ) <= {feedback_limit}
-            """
-        )
+            """)
         if include_product_name_clouds:
             con.execute(
                 f"""
@@ -528,16 +519,48 @@ def _build_category(
                 [str(dimension_pattern)],
             )
         tables = (
-            ("mart_product_monthly", "product_monthly", "category, product_id, year NULLS FIRST, month NULLS FIRST"),
-            ("mart_product_summary", "product_summary", "category, review_count DESC, product_id"),
-            ("mart_category_analytics", "category_analytics", "category, year NULLS FIRST, month NULLS FIRST"),
-            ("mart_review_quality", "review_quality", "category, year NULLS FIRST, month NULLS FIRST, metric, bucket, dimension"),
-            ("mart_rating_proxy", "rating_proxy", "category, review_date NULLS LAST, product_id, star_rating, verified_purchase, vine, helpful_bucket"),
-            ("mart_product_feedback", "product_feedback", "category, product_id, helpful_votes DESC NULLS LAST, review_date DESC NULLS LAST, review_id"),
+            (
+                "mart_product_monthly",
+                "product_monthly",
+                "category, product_id, year NULLS FIRST, month NULLS FIRST",
+            ),
+            (
+                "mart_product_summary",
+                "product_summary",
+                "category, review_count DESC, product_id",
+            ),
+            (
+                "mart_category_analytics",
+                "category_analytics",
+                "category, year NULLS FIRST, month NULLS FIRST",
+            ),
+            (
+                "mart_review_quality",
+                "review_quality",
+                "category, year NULLS FIRST, month NULLS FIRST, metric, bucket, dimension",
+            ),
+            (
+                "mart_rating_proxy",
+                "rating_proxy",
+                "category, review_date NULLS LAST, product_id, star_rating, verified_purchase, vine, helpful_bucket",
+            ),
+            (
+                "mart_product_feedback",
+                "product_feedback",
+                "category, product_id, helpful_votes DESC NULLS LAST, review_date DESC NULLS LAST, review_id",
+            ),
         ) + (
             (
-                ("mart_product_names", "product_name_cloud", "category, review_count DESC, short_name"),
-                ("mart_product_name_terms", "product_name_terms", "category, weight DESC, token"),
+                (
+                    "mart_product_names",
+                    "product_name_cloud",
+                    "category, review_count DESC, short_name",
+                ),
+                (
+                    "mart_product_name_terms",
+                    "product_name_terms",
+                    "category, weight DESC, token",
+                ),
             )
             if include_product_name_clouds
             else ()
@@ -580,8 +603,9 @@ def _build_category(
 
         counts = {
             "reviews": int(
-                con.execute("SELECT COALESCE(SUM(review_count), 0) FROM product_summary")
-                .fetchone()[0]
+                con.execute(
+                    "SELECT COALESCE(SUM(review_count), 0) FROM product_summary"
+                ).fetchone()[0]
             ),
             "products": int(
                 con.execute("SELECT COUNT(*) FROM product_summary").fetchone()[0]
@@ -618,9 +642,7 @@ def _build_review_text_terms(
     max_temp_size: str,
     temp_dir: Path,
 ) -> None:
-    stop_words_sql = ", ".join(
-        _sql_string(word) for word in sorted(ENGLISH_STOP_WORDS)
-    )
+    stop_words_sql = ", ".join(_sql_string(word) for word in sorted(ENGLISH_STOP_WORDS))
     partial_dir = marts_dir / ".review_text_terms_partial" / f"category={category}"
     for bucket_index in range(bucket_count):
         bucket_dir = source_stage / f"bucket={bucket_index}"
@@ -751,7 +773,9 @@ def _merge_bucket_aggregates(
                 continue
             groups_sql = ", ".join(group_columns)
             selections = [groups_sql]
-            selections.extend(f"SUM({column})::BIGINT AS {column}" for column in sum_columns)
+            selections.extend(
+                f"SUM({column})::BIGINT AS {column}" for column in sum_columns
+            )
             if min_max_columns:
                 selections.extend(
                     (

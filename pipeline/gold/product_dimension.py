@@ -1,3 +1,4 @@
+## pipeline/gold/product_dimention.py
 """Gold product dimension generation from Silver Parquet parts."""
 
 from __future__ import annotations
@@ -23,9 +24,7 @@ from pipeline.gold.config import (
 from pipeline.gold.product_name import short_name_with_rule
 
 logger = logging.getLogger("gold_pipeline.product_dimension")
-_MEMORY_SIZE_RE = re.compile(
-    r"\d+(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE
-)
+_MEMORY_SIZE_RE = re.compile(r"\d+(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE)
 
 _DIM_SCHEMA = pa.schema(
     [
@@ -96,9 +95,7 @@ def build_dim_product_by_category(
             while rows := result.fetchmany(batch_size):
                 records = []
                 for product_id, title, review_count in rows:
-                    product_id_text = (
-                        None if product_id is None else str(product_id)
-                    )
+                    product_id_text = None if product_id is None else str(product_id)
                     title_text = None if title is None else str(title)
                     name, rule = short_name_with_rule(
                         title_text,
@@ -115,9 +112,7 @@ def build_dim_product_by_category(
                             "review_count": int(review_count),
                         }
                     )
-                writer.write_table(
-                    pa.Table.from_pylist(records, schema=_DIM_SCHEMA)
-                )
+                writer.write_table(pa.Table.from_pylist(records, schema=_DIM_SCHEMA))
                 row_count += len(records)
 
         os.replace(temp_path, output_path)
@@ -241,7 +236,9 @@ def run_dim_product_pipeline(
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     parser = argparse.ArgumentParser(description="Build Gold dim_product from Silver")
     parser.add_argument("--category", type=str, default=None)
     parser.add_argument("--batch-size", type=int, default=50_000)
