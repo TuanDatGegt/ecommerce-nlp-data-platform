@@ -31,7 +31,7 @@ Tài liệu này là **bản tổng hợp (index)**; ở T-000 mỗi SPEC đư�
 5. Tiến độ = AC đạt / AC tổng (bảng ở §8).
 
 **Ký hiệu trạng thái:** ✅ đã có test thật và pass · 🟡 có code nhưng chưa được AC xác nhận · 🔴 chưa có · ⚠️ code và spec đang lệch nhau · ❓ chưa đủ thông tin, cần audit.
-Audit cập nhật 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **61 passed**; `pytest --collect-only -q` thu thập **61 tests**. Có **8/45 AC được xác minh**: AC-000-01, AC-001-02, AC-002-01…05, AC-003-05. Test dashboard/gold mới pass nhưng chưa được ánh xạ thành AC SPEC-006/009. Bronze có 37/37 file, 109,822,696 dòng, 0 lỗi. Silver có 37 partition; Gold đã được force-run 37/37 category từ Silver hiện có, không chạy lại Silver. T-105 xác nhận Wireless là category lớn nhất (9,001,289 rows) và đo trong scratch: N=16 RSS tối đa 4,950.8 MiB, spill tối đa 1.81 GiB; row count + content SHA-256 khớp qua rerun.
+Audit cập nhật 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **64 passed**; `pytest --collect-only -q` thu thập **64 tests**. Có **8/45 AC được xác minh**: AC-000-01, AC-001-02, AC-002-01…05, AC-003-05. Ba test analytical-book/mart mới pass nhưng chưa được ánh xạ thành AC SPEC-006/009; số AC không đổi. Bronze có 37/37 file, 109,822,696 dòng, 0 lỗi. Silver có 37 partition; Gold production hiện có từ lần chạy trước. T-105 xác nhận Wireless là category lớn nhất (9,001,289 rows) và đo trong scratch: N=16 RSS tối đa 4,950.8 MiB, spill tối đa 1.81 GiB; row count + content SHA-256 khớp qua rerun. Analytical marts mới chỉ được build trên fixture scratch; chưa ghi Gold production và chưa có số đo latency/RAM dashboard trên dữ liệu thật.
 
 ---
 
@@ -62,7 +62,7 @@ Audit cập nhật 2026-12-05: `PYTHONPATH=$PWD pytest -q` đạt **61 passed**;
 | Gold / features / aggregations | SPEC-003 | ~60% | Gold force-run 37/37 category; 296 file theo category, 6 bảng dashboard toàn cục; dimension có 15,300,068 sản phẩm và 109,822,696 review | Chốt metric/`as_of_date`; ánh xạ golden tests/AC và đo peak RSS liên tục | 6 |
 | Airflow & triển khai local | SPEC-004 | ~45% | Có DAG và Docker Compose; một số cấu hình lệch roadmap | Diff compose/.env với spec; bỏ MinIO; pin version; chốt ADR-007; phụ thuộc DAG + pool | 5 |
 | PostgreSQL warehouse | SPEC-005 | ~10% | Chưa có schema trong `warehouse/sql/` | **Chờ ADR-003** — có thể không cần | 3 (có điều kiện) |
-| Dashboard phân tích | SPEC-006 | ~10% | Dashboard web read-only FastAPI + HTML/JS dùng Gold Parquet đã có; Superset chưa có dataset/export | SPEC-006 là Superset: datasets SQL, dashboard export/import và các AC vẫn chưa làm | 4 |
+| Dashboard phân tích | SPEC-006 | ~10% | FastAPI analytical book 6 chương và job tạo mart đã có code/test; marts production chưa được tạo | SPEC-006 là Superset: datasets SQL, dashboard export/import và các AC vẫn chưa làm | 4 |
 | Embedding / vector store | SPEC-007 | ~5% | Chỉ có ChromaDB trong Compose | Chốt phạm vi embedding (ADR-006); embedder resumable | 5 |
 | RAG / recommendation | SPEC-008 | ~5% | Chưa triển khai đáng kể | Chốt LLM (ADR-005); retrieval + trích dẫn + bộ eval | 4 |
 | Web cho người dùng | SPEC-009 | — | Dashboard analytics read-only đã có; chatbot/recommendation vẫn chưa triển khai | Dashboard MVP chưa đáp ứng contract đầy đủ/AC SPEC-009; chat/RAG vẫn hoãn | 2 |
@@ -145,6 +145,77 @@ top 20 Wireless đều có short_name. Top-200 ID sau refresh khớp hoàn toàn
 CSV đã tạo trước đó. `PYTHONPATH="$PWD" pytest -q` sau thay đổi pipeline đạt
 **61 passed** (12 warnings). Các test mới trong `tests/gold/` chưa làm tăng AC
 đã xác minh vì chưa được ánh xạ thành AC riêng; tổng AC vẫn **8/45**.
+
+#### Interactive analytical book — Phase A
+
+Đã thêm job offline `pipeline/gold/analytical_marts.py`, API chỉ đọc trong
+`web/backend/book_db.py` + `main.py`, và giao diện 6 chương trong
+`web/frontend/`. Job nguồn là Silver Parquet đầy đủ, không phải
+`nlp_features` đã lọc `MIN_BODY_LEN=10`; các request chart chỉ đọc
+`gold/marts/mart_*.parquet`. Chương 4–5 là trang giữ chỗ do chưa có chart
+được chỉ định.
+
+| Chương / chart | Mart và cột sử dụng | Định nghĩa / trạng thái |
+|---|---|---|
+| Ch1 KPI, 1–4 | `mart_overview`, `mart_category_analytics`: `review_count`, `star1..star5`, `verified_count`, `year/month`, `category` | Rating TB tính từ số đếm sao; positive = 4–5 sao; verified = số verified / tổng review. Product count là toàn kỳ. |
+| Ch2 KPI, 5–6, 8 | `mart_product_summary`: `short_name`, `review_count`, `star1..star5`, ngày đầu/cuối | Treemap dùng short_name; top 10 và scatter dùng ngưỡng tối thiểu; scatter cap 300 điểm. Ranking sản phẩm toàn kỳ. |
+| Ch2 chart 7 | `mart_category_analytics`: `star1..star5`, category/time | 100% stacked rating; áp dụng bộ lọc thời gian. |
+| Ch2 chart 9 | `mart_product_names`: `short_name`, `review_count`, `product_count` | Gộp theo `(category, short_name)`, cộng trọng số review_count; toàn kỳ. |
+| Ch3 search, 11–15 | `mart_product_summary`, `mart_product_monthly`: product ID/tên, year/month, count và số đếm sao, ngày review | Search ID/short_name; review seasonality theo `review_date`; không diễn giải là ngày mua/doanh số. |
+| Ch3 chart 16 | `mart_product_feedback`: `review_date`, `review_headline`, `helpful_votes`, rating/verified | Tối đa 10 review/product, ưu tiên helpful_votes, tie-break date/review_id; timeline là toàn kỳ. |
+| Ch6 chart 29–32 | `mart_review_quality`: histogram bin cố định, sums votes, rating theo verified/Vine | Helpfulness = SUM(helpful_votes)/SUM(total_votes), mẫu số 0 trả null; rating group dùng rating_sum/rating_count. |
+| Ch4–5 | — | Giữ chỗ; chưa có yêu cầu dữ liệu/charts nên không tạo metric. |
+
+Filter ngày tác động lên KPI/chuỗi thời gian tương ứng; ranking sản phẩm,
+word cloud, product count và chart 16 được ghi rõ là toàn kỳ. Category selector
+là category đang khám phá; Ch1 vẫn so sánh toàn bộ category. `COPY` ghi file
+`.tmp` rồi `os.replace`; test scratch kiểm tra row count, metric sums và nội
+dung canonical giống nhau khi chạy lại. Chưa chạy job trên Gold production
+hoặc đo latency/RAM thực tế; cần xác nhận riêng trước khi tạo/ghi đè
+`gold/marts/`.
+
+**Phase B — văn bản nhẹ (code + fixture đã kiểm; chưa có mart production):**
+
+| Phần | Mart/API | Bằng chứng và giới hạn |
+|---|---|---|
+| Chart 10, 17 | `mart_word_cloud`, `GET /book/word-cloud` | Tính top K=100/category (có thể đặt `GOLD_MART_WORD_CLOUD_TOP_K` khi build); lowercase, tách token chữ, bỏ stopword tiếng Anh, token <3 ký tự và số; trọng số là số lần xuất hiện. Mart chỉ có `word, weight`, không chứa body. Cả hai chart hiện hiển thị top từ của category đang chọn. |
+| Chart 22 | `mart_review_detail`, `GET /book/reviews` | Dữ liệu chi tiết gồm review_id, category/product, date, rating, headline, body, verified, helpful_votes; đây là mart duy nhất giữ body để phục vụ bảng. API chỉ trả `body_excerpt` tối đa 500 ký tự. Filter category/product/rating/start_date/end_date có tham số hóa; phân trang keyset ổn định theo `review_date DESC NULLS LAST, review_id ASC`, page size 1–100. |
+
+Test scratch kiểm tra stopword/token số bị loại, word-cloud mart không có
+`review_body`, review-detail giữ `review_id` và body; API kiểm tra filter,
+excerpt 500 ký tự, cursor qua ngày đồng hạng/null và tham số sai. Full suite:
+`PYTHONPATH="$PWD" pytest -q` **64 passed** (12 warnings), collect **64**;
+AC vẫn **8/45** do chưa có AC Phase B được audit/ánh xạ. Người dùng chưa cho
+phép ghi production marts; không có dữ liệu hoặc benchmark thật cho Phase B.
+
+**Phase C — bộ lọc, proxy rating và khung NLP (code + fixture; chưa build production mart):**
+
+| Phần | Mart/API/UI | Bằng chứng và giới hạn |
+|---|---|---|
+| Chart 14, 24 | `mart_rating_proxy`, `GET /book/rating-proxy` | Nhóm positive 4–5 sao, neutral 3 sao, negative 1–2 sao; UI ghi rõ “rating-based, không phải NLP”. |
+| Chart 18–21, 23, 25–28 | Trang chương 4–5 | Placeholder “Cần chạy NLP”; không thêm model, embedding hoặc suy luận từ body. |
+| Bộ lọc toàn cục | Overview, Category/Product Explorer, quality, proxy, reviews và CSV | Date/month, year/month, product, rating, verified, Vine truyền bằng query params; SQL bind giá trị. `mart_rating_proxy` giữ helpfulness bucket và vote sums để các aggregate facet lọc được. |
+| Chart 22 / export | `/book/reviews`, `/book/reviews.csv` | Review có phân trang keyset; CSV giới hạn 10.000 dòng; review body chỉ xuất hiện trong detail mart/API excerpt. |
+| Drill-down / slide UI | UI | 8 slide điều hướng Previous/Next; chương 2 tách Review Explorer, chương 3 tách Review Timeline. Click category → sản phẩm → review; bộ lọc giữ nguyên. Toolbar bộ lọc thu gọn; desktop landscape khóa cuộn trang, mobile vẫn cho cuộn. |
+
+`pipeline/gold/pipeline.py` tạo analytical marts sau full Gold run; `--consolidate-only`
+cũng rebuild marts từ cấu hình Silver/Gold mà không chạy lại từng category. Sau
+khi đổi schema `mart_rating_proxy`, cần chạy một trong hai đường này trước khi
+dùng bộ lọc nâng cao; không có production data nào được đọc/ghi trong phiên.
+Mặc định DuckDB cho analytical marts là `GOLD_MART_DUCKDB_MEMORY_LIMIT=6GB`,
+`GOLD_MART_DUCKDB_THREADS=2` để giảm peak RAM so với cấu hình 5GB/4 threads đã
+OOM; biến môi trường truyền trực tiếp sẽ ghi đè các mặc định này.
+Chart 9 và word cloud review là số liệu theo category/toàn kỳ. Chart 16 dùng
+tối đa 10 ứng viên helpful đã chọn sẵn khi build mart; khi bật filter facet,
+API lọc trên tập ứng viên đó, nên đây không phải top-10 chính xác trên toàn bộ
+review đã lọc.
+
+Fixture kiểm tra bộ lọc chéo cho overview/category/product/quality/proxy, tổng
+mart theo review, UI chương và pipeline hook. `PYTHONPATH="$PWD" pytest -q`:
+**66 passed**, 12 warnings; `pytest --collect-only -q`: **66 collected**.
+AC vẫn **8/45**; test dashboard này chưa được ánh xạ thành AC chính thức. Chưa
+đo latency/RAM hoặc xác nhận số liệu trên production marts; người dùng sẽ tự
+chạy bước tạo dữ liệu.
 
 **Đường găng.** SPEC-000 → 001 → 002 → 003 là nền cho mọi thứ còn lại. Dashboard analytics read-only đã được triển khai trên Gold hiện có; Superset export và chatbot/RAG web vẫn hoãn. Embedding (SPEC-007, chỉ cần Silver) và các phần còn lại tiếp tục theo dependency riêng; RAG (SPEC-008) đi sau Embedding.
 
