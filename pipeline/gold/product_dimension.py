@@ -14,7 +14,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from configs.settings import GOLD_DATA_PATH, METADATA_PATH, SILVER_DATA_PATH
-from pipeline.gold.config import DUCKDB_MAX_TEMP_SIZE, DUCKDB_TEMP_DIR
+from pipeline.gold.config import (
+    DUCKDB_MAX_TEMP_SIZE,
+    DUCKDB_TEMP_DIR,
+    GOLD_DIM_DUCKDB_MEMORY_LIMIT,
+    GOLD_DIM_DUCKDB_THREADS,
+)
 from pipeline.gold.product_name import short_name_with_rule
 
 logger = logging.getLogger("gold_pipeline.product_dimension")
@@ -53,12 +58,28 @@ def build_dim_product_by_category(
     temp_path = output_path.with_name(f"{output_path.name}.tmp")
     temp_path.unlink(missing_ok=True)
 
-    query = """
+    columns = {
+        row[0].lower()
+        for row in con.execute(
+            """
+            DESCRIBE SELECT * FROM read_parquet(
+                ?, hive_partitioning = false, union_by_name = true
+            )
+            """,
+            [str(silver_path_pattern)],
+        ).fetchall()
+    }
+    latest_order = (
+        "TRY_CAST(ingest_time AS TIMESTAMP) DESC NULLS LAST"
+        if "ingest_time" in columns
+        else "TRY_CAST(review_date AS TIMESTAMP) DESC NULLS LAST"
+    )
+    query = f"""
         SELECT
             product_id,
             FIRST(
                 product_title
-                ORDER BY TRY_CAST(review_date AS DATE) DESC NULLS LAST,
+                ORDER BY {latest_order},
                          product_title DESC NULLS LAST,
                          review_id DESC NULLS LAST
             ) AS product_title,
@@ -106,8 +127,8 @@ def build_dim_product_by_category(
 
 
 def _dim_execution_config() -> tuple[str, int, str, Path]:
-    memory_limit = os.getenv("GOLD_DIM_DUCKDB_MEMORY_LIMIT", "1GiB")
-    threads = int(os.getenv("GOLD_DIM_DUCKDB_THREADS", "1"))
+    memory_limit = GOLD_DIM_DUCKDB_MEMORY_LIMIT
+    threads = GOLD_DIM_DUCKDB_THREADS
     max_temp_size = DUCKDB_MAX_TEMP_SIZE
     if not _MEMORY_SIZE_RE.fullmatch(memory_limit):
         raise ValueError("GOLD_DIM_DUCKDB_MEMORY_LIMIT must be a DuckDB memory size")
@@ -144,7 +165,7 @@ def build_dim_product_for_category(
     output_parquet_path: str | Path,
     batch_size: int = 50_000,
 ) -> int:
-    """Build one category dimension in an isolated, memory-limited connection."""
+    """Build one category dimension in an isolated, resource-limited connection."""
     config = _dim_execution_config()
     con = _dimension_connection(*config)
     try:

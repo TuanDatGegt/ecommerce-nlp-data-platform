@@ -4,6 +4,13 @@ from pathlib import Path
 
 import duckdb
 
+from pipeline.gold.config import (
+    DUCKDB_MAX_TEMP_SIZE,
+    DUCKDB_MEMORY_LIMIT,
+    DUCKDB_TEMP_DIR,
+    DUCKDB_THREADS,
+)
+
 logger = logging.getLogger("gold_pipeline.aggregations")
 
 # prefix file trong parts/  ->  bảng tạm  (tên file đầu ra toàn cục ở MERGED_TABLES)
@@ -156,6 +163,11 @@ def write_dashboard_parts(
 def consolidate_global_dashboard_tables(storage):
     """Gộp các bản phần của các category thành 6 file Parquet toàn cục cho Dashboard."""
     con = duckdb.connect(database=":memory:")
+    con.execute(f"SET memory_limit = '{DUCKDB_MEMORY_LIMIT}'")
+    con.execute(f"SET threads = {DUCKDB_THREADS}")
+    con.execute(f"SET max_temp_directory_size = '{DUCKDB_MAX_TEMP_SIZE}'")
+    con.execute(f"SET temp_directory = '{_q(DUCKDB_TEMP_DIR)}'")
+    con.execute("SET preserve_insertion_order = false")
     try:
         dash_dir = storage.get_full_path("gold/dashboard")
         parts_dir = dash_dir / "parts"
