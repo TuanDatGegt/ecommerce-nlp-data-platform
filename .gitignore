@@ -43,3 +43,6 @@ roadmap_v8.html
 !tests/fixtures/
 !docs/images/
 !docs/images/*.png
+
+!tests/fixtures/
+!tests/fixtures/amazon_reviews_us_Electronics_v1_00.tsv
