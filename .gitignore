@@ -41,6 +41,5 @@ roadmap_v8.html
 !data/sample/
 !data/sample/**
 !tests/fixtures/
-!tests/fixtures/*.tsv
 !docs/images/
 !docs/images/*.png
