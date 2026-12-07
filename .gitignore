@@ -44,4 +44,3 @@ roadmap_v8.html
 !tests/fixtures/*.tsv
 !docs/images/
 !docs/images/*.png
-!README_assets/
