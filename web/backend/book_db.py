@@ -83,6 +83,23 @@ def _month_filter(
     return (" WHERE " + " AND ".join(conditions) if conditions else ""), parameters
 
 
+def _period_filter(
+    start_month: str | None,
+    end_month: str | None,
+    year: int | None = None,
+    month: int | None = None,
+) -> tuple[str, list[int]]:
+    where, parameters = _month_filter(start_month, end_month)
+    conditions = [where.removeprefix(" WHERE ")] if where else []
+    if year is not None:
+        conditions.append("year = ?")
+        parameters.append(year)
+    if month is not None:
+        conditions.append("month = ?")
+        parameters.append(month)
+    return (" WHERE " + " AND ".join(conditions) if conditions else ""), parameters
+
+
 def _proxy_filters(
     path: str,
     category: str | None,
@@ -172,9 +189,11 @@ def _summary_values(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def get_overview(
     start_month: str | None = None,
     end_month: str | None = None,
+    year: int | None = None,
+    month: int | None = None,
 ) -> dict[str, Any]:
     category_path = _mart_glob("mart_category_analytics")
-    where, parameters = _month_filter(start_month, end_month)
+    where, parameters = _period_filter(start_month, end_month, year, month)
     categories = db._query(
         f"""
         SELECT category,
@@ -278,7 +297,12 @@ def get_overview(
                 "value": totals["unverified_count"],
             },
         ],
-        "filters": {"start_month": start_month, "end_month": end_month},
+        "filters": {
+            "start_month": start_month,
+            "end_month": end_month,
+            "year": year,
+            "month": month,
+        },
     }
 
 

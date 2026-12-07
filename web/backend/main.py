@@ -304,23 +304,25 @@ def book_overview(
         product_id = product_id.strip()
         if not product_id:
             raise HTTPException(422, "product_id must not be blank")
-    advanced_filters = (
-        product_id,
-        start_date,
-        end_date,
-        year,
-        month,
-        rating,
-        verified,
-        vine,
+        advanced_filters = (
+            product_id,
+            start_date,
+            end_date,
+            year,
+            month,
+            rating,
+            verified,
+            vine,
+        )
+    # Chỉ các bộ lọc cần dữ liệu chi tiết mới phải quét mart_rating_proxy
+    needs_detail = any(
+        value is not None
+        for value in (product_id, start_date, end_date, rating, verified, vine)
     )
-    if any(value is not None for value in advanced_filters):
+    if needs_detail:
         return _cached(
             _cache_key(
-                "book-overview-filtered",
-                *advanced_filters,
-                start_month,
-                end_month,
+                "book-overview-filtered", *advanced_filters, start_month, end_month
             ),
             lambda: book_db.get_filtered_overview(
                 product_id=product_id,
@@ -336,8 +338,8 @@ def book_overview(
             ),
         )
     return _cached(
-        _cache_key("book-overview", start_month, end_month),
-        lambda: book_db.get_overview(start_month, end_month),
+        _cache_key("book-overview", start_month, end_month, year, month),
+        lambda: book_db.get_overview(start_month, end_month, year, month),
     )
 
 
