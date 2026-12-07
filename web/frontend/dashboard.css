@@ -249,3 +249,27 @@ th { position: sticky; top: 0; color: #475569; background: #fff; white-space: no
   .review-actions { width: 100%; }
   .review-actions button { flex: 1 1 auto; }
 }
+
+/* ===== Sửa lỗi chart bị xẹp: gán hàng cố định cho từng phần ===== */
+.book-header     { grid-row: 1; }
+.filter-panel    { grid-row: 2; }
+.book-navigation { grid-row: 3; }
+.error           { grid-row: 4; }
+.chapter         { grid-row: 5; }
+.footer          { grid-row: 6; }
+
+/* ===== Chữ dễ đọc hơn ===== */
+.kpi { font-size: 0.78rem; }
+.kpi strong { font-size: clamp(1.1rem, 1.5vw, 1.5rem); }
+h3 { font-size: 0.95rem; margin-bottom: 0.5rem; }
+.footer { font-size: 0.72rem; }
+.status { font-size: 0.8rem; }
+
+/* Slide 2: 5 KPI chia đều hết hàng */
+.chapter[data-chapter="2"] .slide-panel:first-child .kpis {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Word cloud gọn hơn */
+.word-cloud { gap: 0.15rem 0.6rem; }
+.word-cloud span { line-height: 1.15; max-width: 46%; }

@@ -174,6 +174,12 @@ function commonAxis() {
   };
 }
 
+function shortNumber(value) {
+  if (value >= 1e6) return (value / 1e6) + "M";
+  if (value >= 1e3) return (value / 1e3) + "K";
+  return String(value);
+}
+
 function renderOverview(data) {
   const kpis = data.kpis;
   setText("#overview-reviews", formatNumber(kpis.review_count));
@@ -186,8 +192,17 @@ function renderOverview(data) {
   drawChart("overview-monthly", {
     tooltip: { trigger: "axis" },
     grid: { left: 58, right: 20, top: 24, bottom: 58 },
-    xAxis: { type: "category", data: data.monthly.map((row) => row.month), ...commonAxis(), axisLabel: { rotate: 35 } },
-    yAxis: { type: "value", ...commonAxis() },
+    xAxis: { 
+      type: "category",
+      data: data.monthly.map((row) => row.month),
+      ...commonAxis(), 
+      axisLabel: { rotate: 0, interval: "auto", hideOverlap: true, formatter: (v) => v.slice(0, 4) }
+    },
+    yAxis: {
+      type: "value",
+      ...commonAxis(),
+      axisLabel: { formatter: shortNumber }
+    },
     dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 4 }],
     series: [{ name: "Review", type: "line", smooth: true, showSymbol: false, data: data.monthly.map((row) => row.review_count), itemStyle: { color: "#2563eb" }, areaStyle: { opacity: 0.1 } }],
   });
@@ -195,24 +210,33 @@ function renderOverview(data) {
     tooltip: { trigger: "axis" },
     grid: { left: 55, right: 18, top: 24, bottom: 36 },
     xAxis: { type: "category", data: data.rating_distribution.map((row) => `${row.rating}★`), ...commonAxis() },
-    yAxis: { type: "value", ...commonAxis() },
+    yAxis: { type: "value", ...commonAxis(), axisLabel: { formatter: shortNumber } },
     series: [{ name: "Review", type: "bar", data: data.rating_distribution.map((row) => row.review_count), itemStyle: { color: "#3674d9", borderRadius: [5, 5, 0, 0] } }],
   });
-  const categoriesChart = drawChart("overview-categories-chart", {
-    tooltip: { trigger: "axis" },
-    grid: { left: 150, right: 24, top: 16, bottom: 24 },
-    xAxis: { type: "value", ...commonAxis() },
-    yAxis: { type: "category", inverse: true, data: data.categories.map((row) => row.category), axisLabel: { color: "#475569", width: 130, overflow: "truncate" } },
-    series: [{ name: "Review", type: "bar", data: data.categories.map((row) => row.review_count), itemStyle: { color: "#4b8f82", borderRadius: [0, 5, 5, 0] } }],
+  // Chart 3: Top 12 category theo số review
+  const topCategories = data.categories
+    .slice()
+    .sort((a, b) => b.review_count - a.review_count)
+    .slice(0, 12);
+
+  drawChart("overview-categories-chart", {
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 150, right: 30, top: 10, bottom: 25 },
+    xAxis: { type: "value", ...commonAxis(), axisLabel: { formatter: shortNumber } },
+    yAxis: {
+      type: "category",
+      inverse: true,
+      data: topCategories.map((row) => row.category),
+      axisLabel: { width: 135, overflow: "truncate" }
+    },
+    series: [{
+      name: "Review",
+      type: "bar",
+      data: topCategories.map((row) => row.review_count),
+      itemStyle: { color: "#4b8f82" },
+      barMaxWidth: 18
+    }]
   });
-  if (categoriesChart) {
-    categoriesChart.off("click");
-    categoriesChart.on("click", (event) => {
-      if (!data.categories.some((row) => row.category === event.name)) return;
-      categorySelect.value = event.name;
-      goToSlide(2);
-    });
-  }
   drawChart("overview-verified-chart", {
     tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
     legend: { bottom: 0 },
@@ -238,6 +262,7 @@ function renderTextCloud(id, items) {
 }
 
 function renderCategory(data, overview, terms) {
+  console.log("terms:", terms);
   const summary = data.summary;
   setText("#category-reviews", formatNumber(summary.review_count));
   setText("#category-products", formatNumber(summary.product_count));
@@ -247,9 +272,18 @@ function renderCategory(data, overview, terms) {
   setText("#category-scope", `${data.category} · KPI theo khoảng thời gian; ranking sản phẩm/word cloud toàn kỳ.`);
 
   const cloud = data.word_cloud.map((row) => ({ name: row.short_name, value: row.weight }));
+  // Chart 5: Treemap top 20 sản phẩm
   drawChart("category-treemap", {
-    tooltip: { formatter: (item) => `${item.name}: ${formatNumber(item.value)} review` },
-    series: [{ type: "treemap", roam: false, breadcrumb: { show: false }, data: cloud.map((item) => ({ name: item.name, value: item.value })), label: { show: true, formatter: "{b}", overflow: "truncate" }, upperLabel: { show: false }, itemStyle: { borderColor: "#fff", borderWidth: 2, gapWidth: 2 } }],
+    tooltip: { formatter: (p) => `${p.name}<br/>${formatNumber(p.value)}` },
+    series: [{
+      type: "treemap",
+      roam: false,
+      nodeClick: false,
+      breadcrumb: { show: false },
+      top: 5, bottom: 5, left: 5, right: 5,
+      label: { show: true, overflow: "truncate", fontSize: 11 },
+      data: data.word_cloud.slice(0, 20).map((r) => ({ name: r.short_name, value: r.weight }))
+    }]
   });
   const topProductsChart = drawChart("category-top-products", {
     tooltip: { trigger: "axis" },
@@ -274,6 +308,8 @@ function renderCategory(data, overview, terms) {
   const categoryRows = overview.categories;
   const ratings = [1, 2, 3, 4, 5];
   drawChart("category-rating-mix", {
+    color: ["#ef4444", "#f97316", "#facc15", "#84cc16", "#22c55e"],  // 1★ đỏ → 5★ xanh lá
+    grid: { left: 150, right: 20, top: 10, bottom: 40 },
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
     legend: { bottom: 0, data: ratings.map((rating) => `${rating}★`) },
     grid: { left: 110, right: 28, top: 16, bottom: 48 },
@@ -289,14 +325,23 @@ function renderCategory(data, overview, terms) {
       }),
     })),
   });
+  // Chart 8: Rating TB vs số review
   drawChart("category-scatter", {
-    tooltip: { formatter: (item) => `${item.value[2]}<br>${formatNumber(item.value[0])} review<br>Rating ${formatRating(item.value[1])}` },
-    grid: { left: 58, right: 24, top: 22, bottom: 42 },
-    xAxis: { type: "value", name: "Số review", ...commonAxis() },
-    yAxis: { type: "value", name: "Rating TB", min: 1, max: 5, ...commonAxis() },
-    series: [{ type: "scatter", data: data.products.map((row) => [row.review_count, row.avg_rating, row.short_name || row.product_id]), symbolSize: (value) => Math.min(24, 6 + Math.log10(Math.max(value[0], 1)) * 3), itemStyle: { color: "#d97742", opacity: 0.62 } }],
+    grid: { left: 55, right: 25, top: 30, bottom: 45 },
+    tooltip: {
+      formatter: (p) =>
+        `${p.value[2]}<br/>Review: ${formatNumber(p.value[0])}<br/>Rating: ${Number(p.value[1]).toFixed(2)}`
+    },
+    xAxis: { ...commonAxis(), type: "log", name: "Số review", nameLocation: "middle", nameGap: 28 },
+    yAxis: { ...commonAxis(), type: "value", name: "Rating TB", min: 1, max: 5, nameGap: 12 },
+    series: [{
+      type: "scatter",
+      symbolSize: 6,
+      itemStyle: { opacity: 0.45, color: "#e07b4f" },
+      data: data.products.map((r) => [r.review_count, r.avg_rating, r.short_name || r.product_id])
+    }]
   });
-  renderTextCloud("word-cloud", data.word_cloud.slice(0, 50).map((row) => ({
+  renderTextCloud("word-cloud", data.word_cloud.slice(0, 24).map((row) => ({
     word: row.short_name,
     weight: row.weight,
     product_count: row.product_count,

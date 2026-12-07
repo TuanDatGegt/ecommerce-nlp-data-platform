@@ -1,29 +1,47 @@
+# Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
 
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Secrets
 .env
+.env.*
+config.sh
+# configs/config.yaml   # bỏ comment nếu chứa secret
 
-data/
-!data/sample/**/*.parquet
-
+# Runtime
 logs/
+*.log
+vector_store/
+pipeline/embedding/checkpoints/
+*.duckdb
+*.db
 
+# Dữ liệu lớn / file sinh ra
+data/*
 *.csv
 *.parquet
 *.tsv
 *.png
 
-baa44b46-11ed-404b-b0de-1dbceb2e02d5.png
-
-#roadmap_pipeline.txt
-
-config.sh
-
-vector_store/chroma_db/
-
-#roadmap_v8.html
-#roadmap_v8.md
+# Ghi chú cá nhân / file sinh tự động
 script.md
-.vscode
-.pytest_cache
-docs/
+roadmap_v8.html
+
+# ---- Ngoại lệ (phải đặt cuối file) ----
+!.env.example
+!data/sample/
+!data/sample/**
+!tests/fixtures/
+!tests/fixtures/*.tsv
+!docs/images/
+!docs/images/*.png
+!README_assets/

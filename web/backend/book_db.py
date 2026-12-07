@@ -527,7 +527,7 @@ def get_category_explorer(
         FROM read_parquet(?, hive_partitioning = false)
         WHERE review_count >= ?
         ORDER BY review_count DESC, product_id
-        LIMIT 300
+        LIMIT 2000
         """,
         [products_path, min_reviews],
     )
