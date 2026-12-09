@@ -16,6 +16,7 @@ intro.html
 .env
 .env.*
 config.sh
+*.sh
 # configs/config.yaml   # bỏ comment nếu chứa secret
 
 # Runtime
@@ -47,3 +48,4 @@ roadmap_v8.html
 
 !tests/fixtures/
 !tests/fixtures/amazon_reviews_us_Electronics_v1_00.tsv
+!assets/images/*.png
