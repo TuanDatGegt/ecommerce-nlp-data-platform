@@ -1,3 +1,4 @@
+## pipeline/silver/bucketed.py
 import hashlib
 import heapq
 import json
@@ -36,9 +37,7 @@ BUCKET_ALGORITHM = "duckdb-hash-review-id-v1"
 
 
 class PhaseRssMonitor:
-    def __init__(
-        self, spill_dir: Path | None = None, interval_seconds: float = 0.05
-    ):
+    def __init__(self, spill_dir: Path | None = None, interval_seconds: float = 0.05):
         self.interval_seconds = interval_seconds
         self.spill_dir = spill_dir
         self.phase_peaks: dict[str, int] = {}
@@ -205,15 +204,14 @@ def has_incomplete_checkpoint(storage: PipelineStorage, category: str) -> bool:
     )
     if not checkpoint_dir.exists():
         return False
-    stage_parent = storage.get_full_path(
-        f"metadata/silver_staging/category={category}"
-    )
+    stage_parent = storage.get_full_path(f"metadata/silver_staging/category={category}")
     for checkpoint_path in checkpoint_dir.glob("*.json"):
         with checkpoint_path.open(encoding="utf-8") as source:
             checkpoint = json.load(source)
-        if not checkpoint.get("promoted") and (
-            stage_parent / checkpoint_path.stem
-        ).exists():
+        if (
+            not checkpoint.get("promoted")
+            and (stage_parent / checkpoint_path.stem).exists()
+        ):
             return True
     return False
 
@@ -245,7 +243,9 @@ def _input_signature(
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _connect(temp_dir: Path, memory_limit: str, threads: int) -> duckdb.DuckDBPyConnection:
+def _connect(
+    temp_dir: Path, memory_limit: str, threads: int
+) -> duckdb.DuckDBPyConnection:
     if not re.fullmatch(
         r"\d+(?:\.\d+)?(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)",
         memory_limit,
@@ -265,14 +265,12 @@ def _connect(temp_dir: Path, memory_limit: str, threads: int) -> duckdb.DuckDBPy
 
 
 def _settings(con: duckdb.DuckDBPyConnection) -> dict:
-    values = con.execute(
-        """
+    values = con.execute("""
         SELECT current_setting('memory_limit'),
                current_setting('threads'),
                current_setting('preserve_insertion_order'),
                current_setting('max_temp_directory_size')
-        """
-    ).fetchone()
+        """).fetchone()
     return {
         "memory_limit": values[0],
         "threads": values[1],
@@ -335,13 +333,11 @@ def _make_bucket_inputs(
         input_pattern = _quote_sql_path(
             temp_input_dir / "_silver_bucket=*" / "*.parquet"
         )
-        rows = con.execute(
-            f"""
+        rows = con.execute(f"""
             SELECT _silver_bucket, COUNT(*)
             FROM read_parquet('{input_pattern}', hive_partitioning=true)
             GROUP BY _silver_bucket
-            """
-        ).fetchall()
+            """).fetchall()
         counts = {bucket: 0 for bucket in range(bucket_count)}
         counts.update({int(bucket): int(count) for bucket, count in rows})
         if sum(counts.values()) != bronze_count:
@@ -411,9 +407,7 @@ def _process_bucket(
     staged_dlq_dir.mkdir(parents=True, exist_ok=True)
 
     prior = checkpoint["buckets"].get(str(bucket))
-    if prior and _bucket_files_valid(
-        prior, output_dir, staged_dlq_dir, dlq_file_name
-    ):
+    if prior and _bucket_files_valid(prior, output_dir, staged_dlq_dir, dlq_file_name):
         logger.info("[Silver bucket] resume skip bucket=%s", bucket)
         return prior
 
@@ -452,16 +446,14 @@ def _process_bucket(
             _settings(con),
         )
         monitor.set_phase(f"bucket_{bucket:05d}_read_bronze")
-        con.execute(
-            f"""
+        con.execute(f"""
             CREATE OR REPLACE VIEW v_bronze_cat AS
             SELECT * FROM read_parquet(
                 '{bucket_pattern}',
                 hive_partitioning=false,
                 union_by_name=true
             )
-            """
-        )
+            """)
         rows_in = int(con.execute("SELECT COUNT(*) FROM v_bronze_cat").fetchone()[0])
         if rows_in != expected_rows:
             raise RuntimeError(
@@ -480,6 +472,7 @@ def _process_bucket(
         monitor.set_phase(f"bucket_{bucket:05d}_write_dlq")
         staged_dlq_path = None
         if rows_dlq:
+
             def read_invalid_batches():
                 reader = con.execute("SELECT * FROM v_silver_invalid").to_arrow_reader(
                     BATCH_ROWS
@@ -505,16 +498,14 @@ def _process_bucket(
         dedup_path = stage_root / "work" / f"bucket_{bucket:05d}.parquet"
         dedup_path.parent.mkdir(parents=True, exist_ok=True)
         dedup_path.unlink(missing_ok=True)
-        con.execute(
-            f"""
+        con.execute(f"""
             COPY (
                 SELECT {select_list}
                 FROM v_silver_valid
                 ORDER BY review_id
             ) TO '{_quote_sql_path(dedup_path)}'
             (FORMAT PARQUET, COMPRESSION 'snappy')
-            """
-        )
+            """)
         rows_out = int(
             con.execute(
                 "SELECT COUNT(*) FROM read_parquet(?, hive_partitioning=false)",
@@ -605,7 +596,9 @@ def _promote_outputs(
     staged_dlq_dir = stage_root / "dlq_lake" / "dlq" / "silver"
     final_dlq_dir = storage.get_full_path("dlq/silver")
     final_dlq_dir.mkdir(parents=True, exist_ok=True)
-    for bucket, entry in sorted(checkpoint["buckets"].items(), key=lambda item: int(item[0])):
+    for bucket, entry in sorted(
+        checkpoint["buckets"].items(), key=lambda item: int(item[0])
+    ):
         dlq_name = f"error_{category}_bucket_{int(bucket):05d}.jsonl"
         staged_path = staged_dlq_dir / dlq_name
         final_path = final_dlq_dir / dlq_name
@@ -613,12 +606,11 @@ def _promote_outputs(
             final_path.unlink(missing_ok=True)
         elif staged_path.exists():
             if _sha256(staged_path) != entry["dlq_sha256"]:
-                raise RuntimeError(f"Staged Silver DLQ checksum mismatch: {staged_path}")
+                raise RuntimeError(
+                    f"Staged Silver DLQ checksum mismatch: {staged_path}"
+                )
             os.replace(staged_path, final_path)
-        elif not (
-            final_path.is_file()
-            and _sha256(final_path) == entry["dlq_sha256"]
-        ):
+        elif not (final_path.is_file() and _sha256(final_path) == entry["dlq_sha256"]):
             raise RuntimeError(f"Silver DLQ bucket output is missing: {dlq_name}")
 
     final_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -739,7 +731,10 @@ def process_bucketed_category(
                 rows_filtered_lang=entry["rows_filtered_lang"],
             )
         metrics.assert_balanced()
-        if metrics.rows_in != bronze_count or sum(input_counts.values()) != bronze_count:
+        if (
+            metrics.rows_in != bronze_count
+            or sum(input_counts.values()) != bronze_count
+        ):
             raise RuntimeError(
                 f"Category accounting mismatch: bronze={bronze_count}, "
                 f"bucket_metrics={metrics.rows_in}, bucket_inputs={sum(input_counts.values())}"
