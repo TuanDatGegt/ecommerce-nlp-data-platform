@@ -49,3 +49,9 @@ roadmap_v8.html
 !tests/fixtures/
 !tests/fixtures/amazon_reviews_us_Electronics_v1_00.tsv
 !assets/images/*.png
+
+# >>> spec010 >>>
+artifacts/
+experiments/nlp/
+.refactor_backup/
+# <<< spec010 <<<

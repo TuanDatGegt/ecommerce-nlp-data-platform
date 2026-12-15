@@ -22,6 +22,8 @@ from pipeline.gold.config import (
 )
 
 _BUCKET_TARGET_ROWS = 1_000_000
+# Khi cần review_body (word cloud / review detail) dùng bucket nhỏ hơn để giảm RAM.
+_BUCKET_TARGET_ROWS_TEXT = 500_000
 _OPTIONAL_MART_MARKER = ".enabled"
 
 _MEMORY_SIZE_RE = re.compile(r"\d+(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)", re.IGNORECASE)
@@ -39,6 +41,10 @@ ENGLISH_STOP_WORDS = frozenset("""
     when whens where wheres which while who whos whom why whys with wont would
     wouldnt you youd youll youre youve your yours yourself yourselves
     """.split())
+# Rác thường gặp trong review Amazon (thẻ HTML, entity, URL).
+_REVIEW_NOISE_WORDS = frozenset(
+    {"br", "quot", "amp", "nbsp", "href", "http", "https", "www", "com"}
+)
 
 
 def _quote_path(path: Path) -> str:
@@ -124,8 +130,8 @@ def _row_count(parquet_files: list[Path]) -> int:
     return sum(pq.ParquetFile(path).metadata.num_rows for path in parquet_files)
 
 
-def _bucket_count(row_count: int) -> int:
-    required = max(1, (row_count + _BUCKET_TARGET_ROWS - 1) // _BUCKET_TARGET_ROWS)
+def _bucket_count(row_count: int, target: int = _BUCKET_TARGET_ROWS) -> int:
+    required = max(1, (row_count + target - 1) // target)
     buckets = 1
     while buckets < required:
         buckets *= 2
@@ -164,6 +170,11 @@ def _stage_bucketed_source(
     )
     con = _connection(memory_limit, threads, max_temp_size, temp_dir)
     try:
+        # Giảm buffer mỗi partition khi ghi PARTITION_BY (bản DuckDB cũ có thể không có).
+        try:
+            con.execute("SET partitioned_write_flush_threshold = 25000")
+        except duckdb.Error:
+            pass
         stage_dir.mkdir(parents=True, exist_ok=True)
         query = f"""
             SELECT {", ".join(columns)}
@@ -211,6 +222,26 @@ def _build_category(
     con = _connection(memory_limit, threads, max_temp_size, temp_dir)
     outputs: list[tuple[Path, Path]] = []
     try:
+        # Chỉ nạp phần dim_product thuộc bucket hiện tại (thay vì cả category).
+        con.execute(
+            """
+            CREATE TEMP TABLE dim_b AS
+            SELECT TRY_CAST(d.product_id AS VARCHAR) AS product_id,
+                   d.product_title,
+                   d.short_name
+            FROM read_parquet(
+                ?, hive_partitioning = false, union_by_name = true
+            ) d
+            WHERE d.category = ?
+              AND TRY_CAST(d.product_id AS VARCHAR) IN (
+                  SELECT DISTINCT TRY_CAST(product_id AS VARCHAR)
+                  FROM read_parquet(
+                      ?, hive_partitioning = false, union_by_name = true
+                  )
+              )
+            """,
+            [str(dimension_pattern), category, str(silver_pattern)],
+        )
         con.execute(
             """
             CREATE TEMP TABLE mart_source AS
@@ -231,18 +262,10 @@ def _build_category(
                 COALESCE(TRY_CAST(s.vine AS BOOLEAN), false) AS vine,
                 TRY_CAST(s.review_headline AS VARCHAR) AS review_headline
             FROM read_parquet(?, hive_partitioning = false, union_by_name = true) s
-            LEFT JOIN read_parquet(
-                ?, hive_partitioning = false, union_by_name = true
-            ) d
-              ON s.product_id IS NOT DISTINCT FROM d.product_id
-             AND d.category = ?
+            LEFT JOIN dim_b d
+              ON TRY_CAST(s.product_id AS VARCHAR) = d.product_id
             """,
-            [
-                category,
-                str(silver_pattern),
-                str(dimension_pattern),
-                category,
-            ],
+            [category, str(silver_pattern)],
         )
 
         review_detail_query = (
@@ -264,11 +287,8 @@ def _build_category(
                 COALESCE(TRY_CAST(s.vine AS BOOLEAN), false) AS vine,
                 TRY_CAST(s.helpful_votes AS BIGINT) AS helpful_votes
             FROM read_parquet(?, hive_partitioning = false, union_by_name = true) s
-            LEFT JOIN read_parquet(
-                ?, hive_partitioning = false, union_by_name = true
-            ) d
-              ON s.product_id IS NOT DISTINCT FROM d.product_id
-             AND d.category = ?
+            LEFT JOIN dim_b d
+              ON TRY_CAST(s.product_id AS VARCHAR) = d.product_id
         """
             if with_review_detail
             else None
@@ -590,14 +610,9 @@ def _build_category(
                 _write_query(
                     con,
                     review_detail_query
-                    + " ORDER BY review_date DESC NULLS LAST, review_id",
+                    + " ORDER BY product_id, review_date DESC NULLS LAST, review_id",
                     review_detail_path,
-                    [
-                        category,
-                        str(silver_pattern),
-                        str(dimension_pattern),
-                        category,
-                    ],
+                    [category, str(silver_pattern)],
                 )
             )
 
@@ -642,7 +657,9 @@ def _build_review_text_terms(
     max_temp_size: str,
     temp_dir: Path,
 ) -> None:
-    stop_words_sql = ", ".join(_sql_string(word) for word in sorted(ENGLISH_STOP_WORDS))
+    stop_words_sql = ", ".join(
+        _sql_string(word) for word in sorted(ENGLISH_STOP_WORDS | _REVIEW_NOISE_WORDS)
+    )
     partial_dir = marts_dir / ".review_text_terms_partial" / f"category={category}"
     for bucket_index in range(bucket_count):
         bucket_dir = source_stage / f"bucket={bucket_index}"
@@ -662,14 +679,23 @@ def _build_review_text_terms(
                 ) source,
                 UNNEST(
                     regexp_split_to_array(
-                        LOWER(COALESCE(source.review_body, '')),
+                        regexp_replace(
+                            replace(
+                                replace(
+                                    LOWER(COALESCE(source.review_body, '')),
+                                    '''', ''
+                                ),
+                                '’', ''
+                            ),
+                            '<[^>]*>', ' ', 'g'
+                        ),
                         '[^a-z]+'
                     )
                 ) AS words(token)
-                WHERE LENGTH(token) >= 3
-                  AND token !~ '^[0-9]+$'
+                WHERE LENGTH(token) BETWEEN 3 AND 20
                   AND token NOT IN ({stop_words_sql})
                 GROUP BY token
+                HAVING COUNT(*) >= 3
                 ORDER BY token
                 """,
                 partial_path,
@@ -836,11 +862,11 @@ def _publish_category_stage(
         )
         target_dir = gold_marts / mart_name / f"category={category}"
         target_marker = target_dir / _OPTIONAL_MART_MARKER
+        # Không xóa marker cũ khi lần chạy này không build mart tùy chọn,
+        # để chạy lại pipeline không cờ không làm mất word cloud/review detail.
         if staged_marker.is_file():
             target_dir.mkdir(parents=True, exist_ok=True)
             os.replace(staged_marker, target_marker)
-        else:
-            target_marker.unlink(missing_ok=True)
 
 
 def _build_overview(
@@ -928,11 +954,13 @@ def build_dashboard_marts(
 
     gold_marts = gold_root / "marts"
     temp_dir.parent.mkdir(parents=True, exist_ok=True)
+    needs_text = with_review_text_terms or with_review_detail
+    bucket_target = _BUCKET_TARGET_ROWS_TEXT if needs_text else _BUCKET_TARGET_ROWS
     results: list[dict[str, int | str]] = []
     for category_name, silver_category, dimension_dir in categories:
         silver_pattern = silver_category / "*.parquet"
         row_count = _row_count(sorted(silver_category.glob("*.parquet")))
-        bucket_count = _bucket_count(row_count)
+        bucket_count = _bucket_count(row_count, bucket_target)
         with tempfile.TemporaryDirectory(
             prefix=f"gold-mart-{category_name}-",
             dir=temp_dir.parent,
@@ -949,7 +977,7 @@ def build_dashboard_marts(
                 threads,
                 max_temp_size,
                 temp_dir,
-                with_review_text_terms or with_review_detail,
+                needs_text,
             )
             bucket_results: list[dict[str, int | str]] = []
             for bucket_index in range(bucket_count):
