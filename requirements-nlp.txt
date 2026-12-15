@@ -1,0 +1,16 @@
+# requirements-nlp.txt
+# spec010-managed: v1
+# Phụ thuộc riêng cho SPEC-010, không đưa vào docker/requirement.txt (tránh phình image Airflow).
+# Chưa pin phiên bản: chốt sau khi môi trường chạy ổn định.
+# torch: cài theo hướng dẫn CUDA của PyTorch cho Python/driver đang dùng (kiểm wheel cho 3.11 vs 3.14).
+duckdb
+pyarrow
+pandas
+numpy
+pyyaml
+scikit-learn
+joblib
+matplotlib
+torch
+transformers
+pytest

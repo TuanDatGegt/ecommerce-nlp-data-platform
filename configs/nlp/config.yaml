@@ -1,0 +1,60 @@
+# configs/nlp/config.yaml
+# spec010-managed: v1
+# NGUỒN CẤU HÌNH DUY NHẤT cho SPEC-010. Đường dẫn dữ liệu KHÔNG khai báo ở đây:
+# lấy từ DATA_LAKE_PATH (.env / configs.settings) và NLP_ARTIFACT_PATH (mặc định <DATA_LAKE_PATH>/nlp).
+task: sentiment_3class
+labels:
+  negative: [1, 2]
+  neutral: [3]
+  positive: [4, 5]
+
+data:
+  text_fields: [review_headline, review_body]   # xác nhận theo schema Silver thực tế
+  min_chars: 10
+  split: {key: product_id, seed: 42, train: 0.8, val: 0.1, test: 0.1}
+
+sampling:                       # mẫu nhỏ cho baseline / chạy thử
+  per_category: 2000
+
+duckdb:
+  memory_limit: 3GB
+  threads: 3
+  # temp_directory: /đường/dẫn/ổ/còn/chỗ
+  # max_temp_directory_size: 20GB
+
+chunked_training:
+  chunk_budget_gb: 2.5          # RAM cho dữ liệu của MỘT chunk (đo theo bộ nhớ, không phải dung lượng file)
+  num_shards: 40                # tổng số shard của phép chia (quyết định kích thước mỗi shard)
+  max_chunks: 8                 # chỉ build và huấn luyện tối đa N shard đầu
+  epochs_per_chunk: 1
+  isolate_process: true
+  val_rows: 30000               # tập val cố định, lấy từ các shard
+  early_stop: {metric: val_macro_f1, patience: 2, min_delta: 0.002}
+  lr_schedule: {type: linear, warmup_steps: 500}   # lịch chung toàn bộ chunk, không khởi động lại mỗi chunk
+
+baseline:
+  tfidf: {ngram_range: [1, 2], max_features: 100000, min_df: 3, sublinear_tf: true}
+  clf: {C: 4.0, max_iter: 300, class_weight: balanced}
+
+model:
+  backbone: sentence-transformers/all-MiniLM-L6-v2
+  max_seq_length: 128
+
+train:
+  batch_size: 16
+  grad_accum: 2
+  lr: 5.0e-5
+  weight_decay: 0.01
+  fp16: true
+  dynamic_padding: true
+  dataloader_num_workers: 2
+  vram_budget_gb: 3.5
+  ram_budget_gb: 6.0
+  seed: 42
+
+inference:
+  batch_size: 64
+  fp16: true
+
+absa:
+  enabled: false                # hoãn: chưa có nguồn nhãn aspect (xem decisions.md, ADR-010-05)
